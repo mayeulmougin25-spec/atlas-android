@@ -35,8 +35,9 @@
     <application
         android:name=".AtlasApp"
         android:allowBackup="false"
-        android:icon="@drawable/ic_atlas"
-        android:label="Atlas"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher"
+        android:label="Atlas AI"
         android:theme="@android:style/Theme.Material.NoActionBar"
         android:usesCleartextTraffic="true">
 
@@ -76,7 +77,7 @@
         <service
             android:name=".assist.AtlasVoiceInteractionService"
             android:exported="true"
-            android:label="Atlas"
+            android:label="Atlas AI"
             android:permission="android.permission.BIND_VOICE_INTERACTION">
             <meta-data
                 android:name="android.voice_interaction"
@@ -94,7 +95,7 @@
         <service
             android:name=".assist.AtlasRecognitionService"
             android:exported="true"
-            android:label="Atlas">
+            android:label="Atlas AI">
             <intent-filter>
                 <action android:name="android.speech.RecognitionService" />
                 <category android:name="android.intent.category.DEFAULT" />

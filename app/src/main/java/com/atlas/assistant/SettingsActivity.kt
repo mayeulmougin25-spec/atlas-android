@@ -18,6 +18,7 @@ import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.Button
 import android.widget.EditText
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.Switch
@@ -50,6 +51,14 @@ class SettingsActivity : Activity() {
         }
         val scroll = ScrollView(this).apply { setBackgroundColor(BG); fitsSystemWindows = true; addView(col) }
 
+        col.addView(ImageView(this).apply {
+            setImageResource(R.drawable.atlas_logo_full)
+            adjustViewBounds = true
+            background = GradientDrawable().apply { setColor(Color.WHITE); cornerRadius = dp(18).toFloat() }
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+        }, LinearLayout.LayoutParams(dp(150), WRAP_CONTENT).apply {
+            gravity = android.view.Gravity.CENTER_HORIZONTAL; bottomMargin = dp(16)
+        })
         title("Réglages d'Atlas")
 
         section("1. Cerveau (Claude)")

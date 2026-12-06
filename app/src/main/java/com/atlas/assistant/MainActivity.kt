@@ -10,6 +10,9 @@ import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Bundle
 import android.text.InputType
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
@@ -18,6 +21,8 @@ import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.inputmethod.EditorInfo
 import android.widget.Button
 import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -34,6 +39,7 @@ class MainActivity : Activity() {
         val WARN = Color.parseColor("#FBBF24")
         val DANGER = Color.parseColor("#F87171")
         val OK = Color.parseColor("#34D399")
+        val RED = Color.parseColor("#E11D2A")
     }
 
     private lateinit var log: LinearLayout
@@ -112,9 +118,21 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(18), dp(14), dp(10), dp(10))
         }
+        // Emblème du logo dans un rond blanc
+        val badge = FrameLayout(this).apply {
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.WHITE) }
+            addView(ImageView(context).apply {
+                setImageResource(R.drawable.atlas_emblem)
+                scaleType = ImageView.ScaleType.FIT_CENTER
+            }, FrameLayout.LayoutParams(dp(34), dp(34), Gravity.CENTER))
+        }
+        header.addView(badge, LinearLayout.LayoutParams(dp(42), dp(42)).apply { setMargins(0, 0, dp(12), 0) })
         val title = TextView(this).apply {
-            text = "ATLAS"; setTextColor(CYAN); textSize = 20f
-            letterSpacing = 0.5f; typeface = Typeface.DEFAULT_BOLD
+            text = SpannableString("ATLAS AI").apply {
+                setSpan(ForegroundColorSpan(RED), 6, 8, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
+            setTextColor(CYAN); textSize = 19f
+            letterSpacing = 0.3f; typeface = Typeface.DEFAULT_BOLD
         }
         stateView = TextView(this).apply {
             setTextColor(MUTED); textSize = 12f; setPadding(dp(14), 0, 0, 0)
@@ -193,6 +211,7 @@ class MainActivity : Activity() {
 
         log.removeAllViews()
         if (AtlasSession.entries.isEmpty()) {
+            log.addView(logoCard())
             log.addView(bubble("Atlas en ligne. Appuie sur le micro ou dis « Atlas ».", false, PANEL))
         }
         for (e in AtlasSession.entries) {
@@ -211,6 +230,18 @@ class MainActivity : Activity() {
             if (e.confirmId != null && !e.answered) log.addView(confirmRow(e))
         }
         scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
+    }
+
+    /** Le logo complet, sur une carte blanche, affiché quand la conversation est vide. */
+    private fun logoCard(): View = LinearLayout(this).apply {
+        gravity = Gravity.CENTER_HORIZONTAL
+        setPadding(0, dp(24), 0, dp(16))
+        addView(ImageView(context).apply {
+            setImageResource(R.drawable.atlas_logo_full)
+            adjustViewBounds = true
+            background = rounded(Color.WHITE, null, 22)
+            setPadding(dp(18), dp(16), dp(18), dp(16))
+        }, LinearLayout.LayoutParams(dp(200), WRAP_CONTENT))
     }
 
     private fun bubble(text: String, mine: Boolean, color: Int, stroke: Int? = null): View {

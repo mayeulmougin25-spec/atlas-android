@@ -79,8 +79,8 @@ class WakeWordService : Service(), RecognitionListener, AtlasSession.MicGate {
             this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
         )
         val n = Notification.Builder(this, CHANNEL)
-            .setSmallIcon(R.drawable.ic_atlas)
-            .setContentTitle("Atlas")
+            .setSmallIcon(R.drawable.ic_stat_atlas)
+            .setContentTitle("Atlas AI")
             .setContentText(text)
             .setContentIntent(open)
             .setOngoing(true)
