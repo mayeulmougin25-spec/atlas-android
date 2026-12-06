@@ -30,6 +30,8 @@ data class Entry(
     val confirmId: String? = null,
     val error: Boolean = false,
     var answered: Boolean = false,
+    /** Images à afficher (adresse dans la Galerie ou fichier). */
+    val images: List<String> = emptyList(),
 )
 
 enum class State(val label: String) {
@@ -43,6 +45,18 @@ object AtlasSession {
     lateinit var prefs: Prefs
     private lateinit var brain: AtlasBrain
     private lateinit var tts: TextToSpeech
+    lateinit var history: History
+        private set
+
+    /** Identifiant de la conversation en cours (pour l'historique). */
+    var currentId: String = ""
+        private set
+    private val turnImages = java.util.Collections.synchronizedList(mutableListOf<String>())
+    private val io = Executors.newSingleThreadExecutor()
+
+    /** Rapport complet du dernier plantage (copié par un appui long). */
+    var crashReport: String? = null
+        private set
 
     val entries = mutableListOf<Entry>()
     var state = State.IDLE
@@ -65,11 +79,24 @@ object AtlasSession {
     fun init(context: Context) {
         app = context.applicationContext
         prefs = Prefs(app)
+        history = History(app)
+        val phoneTools = PhoneTools(app, prefs).apply { imageSink = { turnImages += it } }
         brain = AtlasBrain(
             apiKey = { prefs.apiKey },
-            tools = PhoneTools(app, prefs).all(),
+            tools = phoneTools.all(),
             systemPrompt = ::systemPrompt,
         )
+        // On reprend la dernière conversation si elle date de moins de 6 heures
+        val last = runCatching { history.list().firstOrNull() }.getOrNull()
+        if (last != null && System.currentTimeMillis() - last.updated < 6 * 3600_000L) open(last.id)
+        else currentId = history.newId()
+        CrashLog.take(app)?.let { report ->
+            crashReport = report
+            val firstLines = report.lines().filter { it.isNotBlank() }.take(4).joinToString("\n")
+            entries += Entry(fromUser = false, error = true,
+                text = "Atlas s'est fermé la dernière fois à cause d'une erreur. Si ça se reproduit, " +
+                    "fais un appui long sur ce message pour copier le rapport et l'envoyer.\n\n$firstLines")
+        }
         tts = TextToSpeech(app) { status ->
             if (status == TextToSpeech.SUCCESS) tts.language = Locale.FRANCE
         }
@@ -104,6 +131,29 @@ object AtlasSession {
 
     private fun notifyUi() = listeners.toList().forEach { it() }
 
+    /** Enregistre la conversation en cours (en arrière-plan). */
+    private fun persist() {
+        val id = currentId
+        val snapshot = entries.toList()
+        io.execute { runCatching { history.save(id, snapshot) } }
+    }
+
+    /** Rouvre une conversation de l'historique ; Atlas se souvient de ce qui s'y est dit. */
+    fun open(id: String) {
+        if (state == State.THINKING) return
+        val loaded = history.load(id)
+        entries.clear(); entries += loaded
+        currentId = id
+        awaitingYesNo = null
+        brain.restore(loaded.filter { !it.error }.map { it.fromUser to it.text })
+        notifyUi()
+    }
+
+    fun deleteConversation(id: String) {
+        history.delete(id)
+        if (id == currentId) reset()
+    }
+
     private fun setState(s: State) {
         state = s; notifyUi()
     }
@@ -119,8 +169,12 @@ object AtlasSession {
         voiceMode = viaVoice
         entries += Entry(fromUser = true, text = t)
         setState(State.THINKING)
+        persist()
+        turnImages.clear()
         worker.execute {
-            val reply = brain.ask(t)
+            val reply = try { brain.ask(t) } catch (e: Throwable) {
+                Reply("Oups, une erreur inattendue : ${e.javaClass.simpleName}", error = true)
+            }
             main.post { handleReply(reply) }
         }
     }
@@ -131,13 +185,19 @@ object AtlasSession {
         awaitingYesNo = null
         setState(State.THINKING)
         worker.execute {
-            val reply = brain.confirm(id, approved)
+            val reply = try { brain.confirm(id, approved) } catch (e: Throwable) {
+                Reply("Oups, une erreur inattendue : ${e.javaClass.simpleName}", error = true)
+            }
             main.post { handleReply(reply) }
         }
     }
 
+    /** Nouvelle conversation (l'ancienne reste dans l'historique). */
     fun reset() {
-        brain.reset(); entries.clear(); awaitingYesNo = null; notifyUi()
+        if (state == State.THINKING) return
+        brain.reset(); entries.clear(); awaitingYesNo = null
+        currentId = history.newId()
+        notifyUi()
     }
 
     /** Écoute une phrase au micro (bouton, assistant ou mot d'activation). */
@@ -152,15 +212,21 @@ object AtlasSession {
                 addAtlas("Aucun service de reconnaissance vocale trouvé. Installe ou mets à jour l'appli Google.", error = true)
                 endVoiceTurn(); return@post
             }
-            recognizer?.destroy()
-            recognizer = SpeechRecognizer.createSpeechRecognizer(app, comp).apply {
-                setRecognitionListener(listener)
-                startListening(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-                    .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                    .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "fr-FR")
-                    .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true))
+            try {
+                recognizer?.destroy()
+                recognizer = SpeechRecognizer.createSpeechRecognizer(app, comp).apply {
+                    setRecognitionListener(listener)
+                    startListening(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                        .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                        .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "fr-FR")
+                        .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true))
+                }
+                setState(State.LISTENING)
+            } catch (e: Exception) {
+                recognizer = null
+                addAtlas("Le micro n'a pas pu démarrer (${e.javaClass.simpleName}). Réessaie.", error = true)
+                endVoiceTurn()
             }
-            setState(State.LISTENING)
         }
     }
 
@@ -219,7 +285,10 @@ object AtlasSession {
     // ===================================================================== //
 
     private fun handleReply(r: Reply) {
-        entries += Entry(fromUser = false, text = r.text, actions = r.actions, confirmId = r.confirmId, error = r.error)
+        val images = turnImages.toList().also { turnImages.clear() }
+        entries += Entry(fromUser = false, text = r.text, actions = r.actions, confirmId = r.confirmId,
+            error = r.error, images = images)
+        persist()
         if (!voiceMode) { setState(State.IDLE); return }
 
         when {
@@ -240,13 +309,15 @@ object AtlasSession {
     }
 
     private fun addAtlas(text: String, error: Boolean = false) {
-        entries += Entry(fromUser = false, text = text, error = error); notifyUi()
+        entries += Entry(fromUser = false, text = text, error = error); notifyUi(); persist()
     }
 
     private fun speak(text: String, then: () -> Unit) {
         afterSpeech = then
         setState(State.SPEAKING)
-        val r = tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "atlas-" + System.nanoTime())
+        val r = try {
+            tts.speak(text.take(3900), TextToSpeech.QUEUE_FLUSH, null, "atlas-" + System.nanoTime())
+        } catch (e: Exception) { TextToSpeech.ERROR }
         if (r != TextToSpeech.SUCCESS) speechFinished()
     }
 
@@ -257,7 +328,7 @@ object AtlasSession {
     }
 
     private fun endVoiceTurn() {
-        recognizer?.destroy(); recognizer = null
+        runCatching { recognizer?.destroy() }; recognizer = null
         voiceMode = false
         setState(State.IDLE)
         micGate?.resume()

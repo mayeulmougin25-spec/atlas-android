@@ -2,6 +2,16 @@ package com.atlas.assistant
 
 import android.Manifest
 import android.app.Activity
+import android.app.AlertDialog
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
+import android.widget.Toast
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
@@ -48,6 +58,8 @@ class MainActivity : Activity() {
     private lateinit var input: EditText
     private lateinit var mic: Button
     private val refresh: () -> Unit = { runOnUiThread { render() } }
+    private var renderedKey = ""
+    private val thumbs = HashMap<String, Bitmap?>()
 
     private fun dp(v: Int) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), resources.displayMetrics).toInt()
 
@@ -135,14 +147,18 @@ class MainActivity : Activity() {
             letterSpacing = 0.3f; typeface = Typeface.DEFAULT_BOLD
         }
         stateView = TextView(this).apply {
-            setTextColor(MUTED); textSize = 12f; setPadding(dp(14), 0, 0, 0)
+            setTextColor(MUTED); textSize = 12f; maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
         }
-        val spacer = View(this)
-        val reset = smallButton("↺") { AtlasSession.reset() }
+        val historyBtn = smallButton("☰") { showHistory() }
+        val reset = smallButton("+") { AtlasSession.reset() }
         val settings = smallButton("⚙") { startActivity(Intent(this, SettingsActivity::class.java)) }
-        header.addView(title); header.addView(stateView)
-        header.addView(spacer, LinearLayout.LayoutParams(0, 1, 1f))
-        header.addView(reset); header.addView(settings)
+        val titles = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(title); addView(stateView)
+        }
+        header.addView(titles, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        header.addView(historyBtn); header.addView(reset); header.addView(settings)
         root.addView(header)
 
         // Conversation
@@ -209,6 +225,11 @@ class MainActivity : Activity() {
         mic.background = rounded(if (s == State.LISTENING) OK else PANEL, CYAN, 28)
         mic.text = if (s == State.LISTENING || s == State.SPEAKING) "■" else "🎙"
 
+        // On ne reconstruit la conversation que si elle a changé (pas à chaque mot entendu)
+        val key = AtlasSession.currentId + "|" + AtlasSession.entries.size + "|" +
+            AtlasSession.entries.count { it.answered }
+        if (key == renderedKey) return
+        renderedKey = key
         log.removeAllViews()
         if (AtlasSession.entries.isEmpty()) {
             log.addView(logoCard())
@@ -219,8 +240,16 @@ class MainActivity : Activity() {
                 e.fromUser -> Color.parseColor("#1A38BDF8")
                 else -> PANEL
             }
-            val b = bubble(e.text, e.fromUser, color, if (e.error) DANGER else null)
-            log.addView(b)
+            if (e.text.isNotBlank()) {
+                val b = bubble(e.text, e.fromUser, color, if (e.error) DANGER else null)
+                b.getChildAt(0).setOnLongClickListener {
+                    val report = AtlasSession.crashReport
+                    copy(if (report != null && e.text.startsWith("Atlas s'est fermé")) report else e.text)
+                    true
+                }
+                log.addView(b)
+            }
+            for (img in e.images) imageView(img)?.let { log.addView(it) }
             if (e.actions.isNotEmpty()) {
                 log.addView(TextView(this).apply {
                     text = "⚙ " + e.actions.joinToString(" · ")
@@ -230,6 +259,116 @@ class MainActivity : Activity() {
             if (e.confirmId != null && !e.answered) log.addView(confirmRow(e))
         }
         scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
+    }
+
+    private fun copy(text: String) {
+        getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Atlas", text))
+        Toast.makeText(this, "Copié", Toast.LENGTH_SHORT).show()
+    }
+
+    /** Charge une image en taille réduite (pour ne pas saturer la mémoire du téléphone). */
+    private fun thumbnail(where: String): Bitmap? = thumbs.getOrPut(where) {
+        runCatching {
+            fun open() = if (where.startsWith("content://")) contentResolver.openInputStream(Uri.parse(where))
+            else java.io.FileInputStream(where)
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            open()?.use { BitmapFactory.decodeStream(it, null, bounds) }
+            var sample = 1
+            while (bounds.outWidth / (sample * 2) >= 900) sample *= 2
+            open()?.use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample }) }
+        }.getOrNull()
+    }
+
+    private fun imageView(where: String): View? {
+        val bmp = thumbnail(where) ?: return TextView(this).apply {
+            text = "🖼 Image supprimée de la Galerie"; setTextColor(MUTED); textSize = 12f
+            setPadding(dp(14), dp(4), dp(14), dp(4))
+        }
+        val width = (resources.displayMetrics.widthPixels * 0.78).toInt()
+        return LinearLayout(this).apply {
+            setPadding(0, dp(6), 0, dp(2))
+            addView(ImageView(context).apply {
+                setImageBitmap(bmp)
+                adjustViewBounds = true
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                background = rounded(PANEL, CYAN, 12)
+                setPadding(dp(3), dp(3), dp(3), dp(3))
+                setOnClickListener { openImage(where) }
+            }, LinearLayout.LayoutParams(width, WRAP_CONTENT))
+        }
+    }
+
+    private fun openImage(where: String) {
+        if (!where.startsWith("content://")) return
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse(where), "image/*")
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+        } catch (_: Exception) {
+            Toast.makeText(this, "Ouvre l'appli Galerie, album « Atlas ».", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    // ===================================================================== //
+    //  Historique
+    // ===================================================================== //
+    private fun showHistory() {
+        val list = AtlasSession.history.list()
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+        }
+        val dialog = AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_NoActionBar)
+            .setTitle("Historique")
+            .setView(ScrollView(this).apply { addView(box) })
+            .setNegativeButton("Fermer", null)
+            .create()
+        if (list.isEmpty()) {
+            box.addView(TextView(this).apply {
+                text = "Aucune conversation enregistrée pour l'instant."
+                setTextColor(MUTED); setPadding(dp(8), dp(12), dp(8), dp(12))
+            })
+        }
+        val fmt = SimpleDateFormat("EEE d MMM, HH:mm", Locale.FRANCE)
+        for (c in list) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                background = rounded(if (c.id == AtlasSession.currentId) Color.parseColor("#1A38BDF8") else PANEL,
+                    Color.parseColor("#3338BDF8"), 12)
+                setPadding(dp(12), dp(10), dp(4), dp(10))
+            }
+            val texts = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(TextView(context).apply {
+                    text = c.title.ifBlank { "Conversation" }; setTextColor(TEXT); textSize = 15f
+                    maxLines = 2
+                })
+                addView(TextView(context).apply {
+                    text = fmt.format(Date(c.updated)) + " · ${c.count} messages"; setTextColor(MUTED); textSize = 12f
+                })
+            }
+            row.addView(texts, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            row.addView(Button(this).apply {
+                text = "🗑"; textSize = 16f; background = null
+                setOnClickListener {
+                    AlertDialog.Builder(this@MainActivity)
+                        .setMessage("Supprimer « ${c.title.take(40)} » ?")
+                        .setPositiveButton("Supprimer") { _, _ ->
+                            AtlasSession.deleteConversation(c.id); dialog.dismiss(); showHistory()
+                        }
+                        .setNegativeButton("Annuler", null).show()
+                }
+            }, LinearLayout.LayoutParams(dp(48), dp(48)))
+            row.setOnClickListener {
+                if (AtlasSession.state == State.THINKING) {
+                    Toast.makeText(this, "Attends qu'Atlas ait fini de répondre.", Toast.LENGTH_SHORT).show()
+                } else {
+                    AtlasSession.open(c.id); dialog.dismiss()
+                }
+            }
+            box.addView(row, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = dp(8) })
+        }
+        dialog.show()
     }
 
     /** Le logo complet, sur une carte blanche, affiché quand la conversation est vide. */
@@ -244,7 +383,7 @@ class MainActivity : Activity() {
         }, LinearLayout.LayoutParams(dp(200), WRAP_CONTENT))
     }
 
-    private fun bubble(text: String, mine: Boolean, color: Int, stroke: Int? = null): View {
+    private fun bubble(text: String, mine: Boolean, color: Int, stroke: Int? = null): LinearLayout {
         val tv = TextView(this).apply {
             this.text = text; setTextColor(TEXT); textSize = 15f
             setPadding(dp(14), dp(10), dp(14), dp(10))

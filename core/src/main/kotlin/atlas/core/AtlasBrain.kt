@@ -82,6 +82,28 @@ class AtlasBrain(
         pending = null
     }
 
+    /**
+     * Reprend une ancienne conversation (textes seulement) : true = message
+     * de l'utilisateur, false = réponse d'Atlas.
+     */
+    @Synchronized
+    fun restore(turns: List<Pair<Boolean, String>>) {
+        history.clear()
+        pending = null
+        val merged = mutableListOf<Pair<Boolean, String>>()
+        for ((user, text) in turns) {
+            if (text.isBlank()) continue
+            if (merged.isEmpty() && !user) continue          // l'API commence toujours par l'utilisateur
+            if (merged.isNotEmpty() && merged.last().first == user) {
+                merged[merged.lastIndex] = user to (merged.last().second + "\n\n" + text)
+            } else merged += user to text
+        }
+        if (merged.lastOrNull()?.first == true) merged.removeAt(merged.lastIndex)
+        merged.takeLast(MAX_RESTORED).dropWhile { !it.first }.forEach { (user, text) ->
+            history += if (user) BetaMessageParam.ofUser(text) else BetaMessageParam.ofAssistant(text)
+        }
+    }
+
     @Synchronized
     fun ask(text: String): Reply {
         if (apiKey().isBlank()) {
@@ -147,6 +169,11 @@ class AtlasBrain(
         } catch (e: AnthropicServiceException) {
             dropDanglingTurn()
             return Reply("Claude a renvoyé une erreur (${e.statusCode()}). Réessaie dans un instant.", actions, error = true)
+        } catch (e: Exception) {
+            // N'importe quelle autre erreur : on l'affiche au lieu de faire planter l'appli
+            dropDanglingTurn()
+            return Reply("Oups, une erreur inattendue : ${e.javaClass.simpleName} ${e.message.orEmpty()}".trim(),
+                actions, error = true)
         }
     }
 
@@ -235,6 +262,7 @@ class AtlasBrain(
 
     companion object {
         private const val MAX_ROUNDS = 12
+        private const val MAX_RESTORED = 40
         private const val REFUSED =
             "L'utilisateur a refusé cette action. Ne la refais pas sans qu'il le redemande."
     }

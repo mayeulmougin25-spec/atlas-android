@@ -33,6 +33,9 @@ import java.util.Locale
  */
 class PhoneTools(private val ctx: Context, private val prefs: Prefs) {
 
+    /** Reçoit les images créées par le PC (adresse à afficher dans la conversation). */
+    var imageSink: ((String) -> Unit)? = null
+
     private fun str(type: String = "string", desc: String? = null, enum: List<String>? = null) =
         buildMap<String, Any> {
             put("type", type)
@@ -206,7 +209,9 @@ class PhoneTools(private val ctx: Context, private val prefs: Prefs) {
         AtlasTool(
             "ask_pc",
             "Transmet une demande à Atlas sur le PC Windows de l'utilisateur (ouvrir une appli sur " +
-                "le PC, musique du PC, fichiers, éteindre le PC...). Écris la demande en français.",
+                "le PC, musique du PC, fichiers, éteindre le PC, CRÉER UNE IMAGE / un dessin, Gmail, " +
+                "Agenda, Drive...). Les images créées par le PC s'affichent automatiquement sur le " +
+                "téléphone et vont dans la Galerie. Écris la demande en français.",
             mapOf("request" to str()), listOf("request"),
         ) { a -> askPc("/api/chat", JSONObject().put("text", a.str("request"))) },
         AtlasTool(
@@ -351,7 +356,7 @@ class PhoneTools(private val ctx: Context, private val prefs: Prefs) {
             try {
                 conn.requestMethod = "POST"
                 conn.connectTimeout = 4000
-                conn.readTimeout = 120000
+                conn.readTimeout = 360000   // la 1re image peut prendre 3 minutes
                 conn.doOutput = true
                 conn.setRequestProperty("Content-Type", "application/json")
                 if (session != null) conn.setRequestProperty("X-Atlas-Session", session)
@@ -361,8 +366,24 @@ class PhoneTools(private val ctx: Context, private val prefs: Prefs) {
                     prefs.pcSession = ""
                     return relink
                 }
+                if (conn.responseCode >= 400) {
+                    val err = conn.errorStream?.bufferedReader()?.readText().orEmpty().take(200)
+                    return "Le PC a renvoyé une erreur (${conn.responseCode}) : $err"
+                }
                 val json = JSONObject(conn.inputStream.bufferedReader().readText())
                 val sb = StringBuilder("Réponse du PC : ").append(json.optString("text"))
+                val files = json.optJSONArray("files")
+                for (i in 0 until (files?.length() ?: 0)) {
+                    val f = files!!.optJSONObject(i) ?: continue
+                    val name = f.optString("name")
+                    if (f.optString("kind") == "image" && session != null) {
+                        val saved = runCatching { downloadImage(f.optString("url"), name, session) }.getOrNull()
+                        sb.append(if (saved != null) "\nImage « $name » affichée sur le téléphone et enregistrée dans la Galerie (album Atlas)."
+                                  else "\nImage « $name » créée sur le PC (impossible de la copier sur le téléphone).")
+                    } else if (name.isNotBlank()) {
+                        sb.append("\nFichier créé sur le PC : $name")
+                    }
+                }
                 json.optJSONObject("confirm")?.let {
                     sb.append("\nLe PC demande confirmation pour : ").append(it.optString("description"))
                         .append(" (confirm_id = ").append(it.optString("id"))
@@ -372,8 +393,41 @@ class PhoneTools(private val ctx: Context, private val prefs: Prefs) {
             } finally {
                 conn.disconnect()
             }
+        } catch (e: java.net.SocketTimeoutException) {
+            return "Le PC met trop de temps à répondre. La demande continue peut-être sur le PC."
         } catch (e: java.io.IOException) {
             return "Le PC ne répond pas (est-il allumé et sur le même Wi-Fi ?)."
         }
+    }
+
+    /** Copie une image du PC dans la Galerie (album « Atlas ») et l'affiche dans la conversation. */
+    private fun downloadImage(path: String, name: String, session: String): String? {
+        if (path.isBlank()) return null
+        val sep = if (path.contains("?")) "&" else "?"
+        val conn = URL(prefs.pcUrl + path + sep + "s=" + Uri.encode(session)).openConnection() as HttpURLConnection
+        val bytes = try {
+            conn.connectTimeout = 4000; conn.readTimeout = 30000
+            if (conn.responseCode != 200) return null
+            conn.inputStream.use { it.readBytes() }
+        } finally {
+            conn.disconnect()
+        }
+        val clean = name.ifBlank { "atlas_${System.currentTimeMillis()}.png" }
+        val mime = if (clean.lowercase().endsWith(".jpg") || clean.lowercase().endsWith(".jpeg")) "image/jpeg" else "image/png"
+        val where: String = if (Build.VERSION.SDK_INT >= 29) {
+            val values = android.content.ContentValues().apply {
+                put(MediaStore.Images.Media.DISPLAY_NAME, clean)
+                put(MediaStore.Images.Media.MIME_TYPE, mime)
+                put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/Atlas")
+            }
+            val uri = ctx.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return null
+            ctx.contentResolver.openOutputStream(uri)?.use { it.write(bytes) } ?: return null
+            uri.toString()
+        } else {
+            val dir = java.io.File(ctx.filesDir, "images").apply { mkdirs() }
+            java.io.File(dir, clean).apply { writeBytes(bytes) }.absolutePath
+        }
+        imageSink?.invoke(where)
+        return where
     }
 }

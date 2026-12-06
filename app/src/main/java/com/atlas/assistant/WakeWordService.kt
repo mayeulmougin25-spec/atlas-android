@@ -37,7 +37,13 @@ class WakeWordService : Service(), RecognitionListener, AtlasSession.MicGate {
         private const val MODEL_DIR = "vosk-model-small-fr-0.22"
 
         fun start(ctx: Context) {
-            ctx.startForegroundService(Intent(ctx, WakeWordService::class.java))
+            if (ctx.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) !=
+                android.content.pm.PackageManager.PERMISSION_GRANTED) return
+            // Android peut refuser (appli en arrière-plan...) : on ne plante pas pour autant
+            try {
+                ctx.startForegroundService(Intent(ctx, WakeWordService::class.java))
+            } catch (_: Exception) {
+            }
         }
 
         fun stop(ctx: Context) {
@@ -50,6 +56,7 @@ class WakeWordService : Service(), RecognitionListener, AtlasSession.MicGate {
     private var speech: SpeechService? = null
     private var paused = false
     private var lastTrigger = 0L
+    @Volatile private var destroyed = false
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -59,18 +66,28 @@ class WakeWordService : Service(), RecognitionListener, AtlasSession.MicGate {
         nm.createNotificationChannel(
             NotificationChannel(CHANNEL, "Écoute du mot « Atlas »", NotificationManager.IMPORTANCE_LOW)
         )
-        goForeground("Préparation…")
+        val micOk = checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) ==
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+        // Sans micro, ou si Android refuse l'écoute en arrière-plan, on s'arrête proprement
+        if (!micOk || !runCatching { goForeground("Préparation…") }.isSuccess) {
+            destroyed = true
+            stopSelf()
+            return
+        }
         AtlasSession.micGate = this
         LibVosk.setLogLevel(LogLevel.WARNINGS)
         Thread { loadModel() }.start()
     }
 
-    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_STICKY
+    // Pas de redémarrage automatique : Android l'interdit en arrière-plan pour le micro
+    // (c'était une cause de plantage). L'écoute reprend à la prochaine ouverture d'Atlas.
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_NOT_STICKY
 
     override fun onDestroy() {
+        destroyed = true
         if (AtlasSession.micGate === this) AtlasSession.micGate = null
-        speech?.shutdown(); speech = null
-        model?.close(); model = null
+        runCatching { speech?.shutdown() }; speech = null
+        runCatching { model?.close() }; model = null
         super.onDestroy()
     }
 
@@ -93,7 +110,14 @@ class WakeWordService : Service(), RecognitionListener, AtlasSession.MicGate {
     }
 
     private fun updateNotification(text: String) = main.post {
-        try { goForeground(text) } catch (_: Exception) {}
+        if (destroyed) return@post
+        try {
+            val nm = getSystemService(NotificationManager::class.java)
+            val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+            nm.notify(NOTIF_ID, Notification.Builder(this, CHANNEL)
+                .setSmallIcon(R.drawable.ic_stat_atlas).setContentTitle("Atlas AI").setContentText(text)
+                .setContentIntent(open).setOngoing(true).build())
+        } catch (_: Exception) {}
     }
 
     // ------------------------------------------------------------------ //
@@ -106,14 +130,20 @@ class WakeWordService : Service(), RecognitionListener, AtlasSession.MicGate {
                 updateNotification("Téléchargement du modèle vocal (≈ 40 Mo)…")
                 download(filesDir)
             }
-            model = Model(dir.absolutePath)
+            val m = Model(dir.absolutePath)
+            if (destroyed) { m.close(); return }
+            model = m
             main.post { startListening() }
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
+            // Modèle abîmé (téléchargement coupé...) : on l'efface pour le retélécharger la prochaine fois
+            runCatching { File(filesDir, MODEL_DIR).deleteRecursively() }
             updateNotification("Erreur : ${e.message}. Réessaie depuis les réglages.")
         }
     }
 
-    private fun download(target: File) {
+    private fun download(finalTarget: File) {
+        // On décompresse dans un dossier temporaire : un téléchargement coupé ne laisse pas de modèle abîmé
+        val target = File(finalTarget, "vosk-tmp").apply { deleteRecursively(); mkdirs() }
         ZipInputStream(URL(MODEL_URL).openStream().buffered()).use { zip ->
             var entry = zip.nextEntry
             while (entry != null) {
@@ -126,6 +156,10 @@ class WakeWordService : Service(), RecognitionListener, AtlasSession.MicGate {
                 entry = zip.nextEntry
             }
         }
+        val done = File(finalTarget, MODEL_DIR)
+        done.deleteRecursively()
+        if (!File(target, MODEL_DIR).renameTo(done)) throw java.io.IOException("Installation du modèle impossible")
+        target.deleteRecursively()
     }
 
     // ------------------------------------------------------------------ //
@@ -133,7 +167,7 @@ class WakeWordService : Service(), RecognitionListener, AtlasSession.MicGate {
     // ------------------------------------------------------------------ //
     private fun startListening() {
         val m = model ?: return
-        if (paused || speech != null) return
+        if (destroyed || paused || speech != null) return
         try {
             // Grammaire réduite : on ne cherche que « atlas », le reste est ignoré
             val rec = Recognizer(m, 16000f, "[\"atlas\", \"ok atlas\", \"[unk]\"]")
@@ -145,7 +179,7 @@ class WakeWordService : Service(), RecognitionListener, AtlasSession.MicGate {
     }
 
     private fun stopListening() {
-        speech?.shutdown()
+        runCatching { speech?.shutdown() }
         speech = null
     }
 
@@ -169,14 +203,17 @@ class WakeWordService : Service(), RecognitionListener, AtlasSession.MicGate {
     }
 
     private fun onWake() {
+        if (destroyed) return
         pause()
         // Si possible on affiche Atlas à l'écran, sinon on écoute en arrière-plan
-        if (Settings.canDrawOverlays(this)) {
+        if (Settings.canDrawOverlays(this) && runCatching {
             startActivity(
                 Intent(this, MainActivity::class.java)
                     .putExtra(MainActivity.EXTRA_LISTEN, true)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             )
+        }.isSuccess) {
+            // Atlas s'affiche et écoute
         } else {
             AtlasSession.startListening()
         }
