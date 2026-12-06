@@ -57,6 +57,11 @@ class MainActivity : Activity() {
     private lateinit var stateView: TextView
     private lateinit var input: EditText
     private lateinit var mic: Button
+    private lateinit var pendingBar: LinearLayout
+    private lateinit var pendingScroll: android.widget.HorizontalScrollView
+    /** Photos et fichiers prêts à partir avec le prochain message. */
+    private val pending = mutableListOf<Picked>()
+    private var cameraUri: Uri? = null
     private val refresh: () -> Unit = { runOnUiThread { render() } }
     private var renderedKey = ""
     private val thumbs = HashMap<String, Bitmap?>()
@@ -73,11 +78,18 @@ class MainActivity : Activity() {
         window.statusBarColor = BG
         window.navigationBarColor = BG
         buildUi()
+        // Si Android a fermé Atlas pendant la photo, on retrouve où elle devait aller
+        savedInstanceState?.getString("camera")?.let { cameraUri = Uri.parse(it) }
 
         if (AtlasSession.prefs.apiKey.isBlank()) {
             startActivity(Intent(this, SettingsActivity::class.java))
         }
         handleIntent(intent)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        cameraUri?.let { outState.putString("camera", it.toString()) }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -170,6 +182,16 @@ class MainActivity : Activity() {
         scroll.addView(log)
         root.addView(scroll, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
 
+        // Pièces jointes en attente
+        pendingBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(dp(10), dp(4), dp(10), 0)
+        }
+        pendingScroll = android.widget.HorizontalScrollView(this).apply {
+            addView(pendingBar); visibility = View.GONE; isHorizontalScrollBarEnabled = false
+        }
+        root.addView(pendingScroll, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+
         // Barre de saisie
         val bar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -197,9 +219,15 @@ class MainActivity : Activity() {
             background = rounded(CYAN, null, 28)
             setOnClickListener { submit() }
         }
-        bar.addView(mic, LinearLayout.LayoutParams(dp(56), dp(56)))
-        bar.addView(input, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { setMargins(dp(8), 0, dp(8), 0) })
-        bar.addView(send, LinearLayout.LayoutParams(dp(56), dp(56)))
+        val attach = Button(this).apply {
+            text = "📎"; textSize = 18f; setTextColor(TEXT)
+            background = rounded(PANEL, Color.parseColor("#33A5DBF8"), 24)
+            setOnClickListener { chooseAttachment() }
+        }
+        bar.addView(mic, LinearLayout.LayoutParams(dp(52), dp(52)))
+        bar.addView(attach, LinearLayout.LayoutParams(dp(44), dp(44)).apply { setMargins(dp(6), 0, 0, 0) })
+        bar.addView(input, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { setMargins(dp(6), 0, dp(6), 0) })
+        bar.addView(send, LinearLayout.LayoutParams(dp(52), dp(52)))
         root.addView(bar)
 
         setContentView(root)
@@ -214,8 +242,129 @@ class MainActivity : Activity() {
 
     private fun submit() {
         val t = input.text.toString()
-        input.setText("")
-        AtlasSession.send(t)
+        if (t.isBlank() && pending.isEmpty()) return
+        if (AtlasSession.send(t, files = pending.toList())) {
+            input.setText("")
+            pending.clear(); showPending()
+        } else {
+            Toast.makeText(this, "Attends qu'Atlas ait fini de répondre.", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    // ===================================================================== //
+    //  Photos et fichiers
+    // ===================================================================== //
+    private val REQ_CAMERA = 10
+    private val REQ_PHOTOS = 11
+    private val REQ_FILES = 12
+
+    private fun chooseAttachment() {
+        AlertDialog.Builder(this)
+            .setTitle("Envoyer à Atlas")
+            .setItems(arrayOf("📷  Prendre une photo", "🖼  Photos de la galerie", "📄  Fichier (PDF, Word, texte…)")) { _, which ->
+                when (which) {
+                    0 -> takePhoto()
+                    1 -> pick(if (Build.VERSION.SDK_INT >= 33)
+                        Intent(android.provider.MediaStore.ACTION_PICK_IMAGES)
+                            .putExtra(android.provider.MediaStore.EXTRA_PICK_IMAGES_MAX, 10)
+                    else Intent(Intent.ACTION_GET_CONTENT).setType("image/*")
+                        .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true), REQ_PHOTOS)
+                    else -> pick(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                        .setType("*/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true), REQ_FILES)
+                }
+            }
+            .show()
+    }
+
+    private fun pick(i: Intent, code: Int) {
+        try { startActivityForResult(i, code) } catch (_: Exception) {
+            Toast.makeText(this, "Aucune appli pour choisir un fichier.", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    /** La photo est prise par l'appli Appareil photo et rangée dans la Galerie (album Atlas). */
+    private fun takePhoto() {
+        val i = Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE)
+        if (Build.VERSION.SDK_INT >= 29) {
+            val values = android.content.ContentValues().apply {
+                put(android.provider.MediaStore.Images.Media.DISPLAY_NAME, "atlas_${System.currentTimeMillis()}.jpg")
+                put(android.provider.MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+                put(android.provider.MediaStore.Images.Media.RELATIVE_PATH, "Pictures/Atlas")
+            }
+            cameraUri = runCatching {
+                contentResolver.insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+            }.getOrNull()
+            cameraUri?.let {
+                i.putExtra(android.provider.MediaStore.EXTRA_OUTPUT, it)
+                i.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+        }
+        try { startActivityForResult(i, REQ_CAMERA) } catch (_: Exception) {
+            cameraUri?.let { u -> runCatching { contentResolver.delete(u, null, null) } }
+            cameraUri = null
+            Toast.makeText(this, "Appareil photo introuvable.", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode !in listOf(REQ_CAMERA, REQ_PHOTOS, REQ_FILES)) return
+        val uris = mutableListOf<Uri>()
+        if (requestCode == REQ_CAMERA) {
+            val u = cameraUri
+            cameraUri = null
+            if (resultCode != RESULT_OK) {
+                u?.let { runCatching { contentResolver.delete(it, null, null) } }
+                return
+            }
+            if (u != null) uris += u
+            else (data?.extras?.get("data") as? Bitmap)?.let { thumb ->   // ancien Android : petite image
+                val f = java.io.File(filesDir, "envois/photo_${System.currentTimeMillis()}.jpg")
+                f.parentFile?.mkdirs()
+                f.outputStream().use { thumb.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+                pending += Picked(f.name, f.absolutePath, "image/jpeg"); showPending(); return
+            }
+        } else {
+            if (resultCode != RESULT_OK || data == null) return
+            data.clipData?.let { c -> for (k in 0 until c.itemCount) uris += c.getItemAt(k).uri }
+            if (uris.isEmpty()) data.data?.let { uris += it }
+        }
+        if (uris.isEmpty()) return
+        Toast.makeText(this, "Préparation…", Toast.LENGTH_SHORT).show()
+        Thread {
+            val got = uris.take(10).mapNotNull { Attachments.copyIn(this, it) }
+            runOnUiThread {
+                if (got.size < uris.size) Toast.makeText(this, "Un fichier n'a pas pu être ajouté (plus de 25 Mo ?).", Toast.LENGTH_LONG).show()
+                pending += got; showPending()
+                input.requestFocus()
+            }
+        }.start()
+    }
+
+    private fun showPending() {
+        pendingBar.removeAllViews()
+        pendingScroll.visibility = if (pending.isEmpty()) View.GONE else View.VISIBLE
+        for (p in pending.toList()) {
+            val chip = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                background = rounded(PANEL, CYAN, 12)
+                setPadding(dp(6), dp(4), dp(2), dp(4))
+            }
+            val thumb = if (p.isImage) thumbnail(p.path) else null
+            if (thumb != null) chip.addView(ImageView(this).apply {
+                setImageBitmap(thumb); scaleType = ImageView.ScaleType.CENTER_CROP
+            }, LinearLayout.LayoutParams(dp(40), dp(40)))
+            else chip.addView(TextView(this).apply {
+                text = "📄 " + p.name.take(22); setTextColor(TEXT); textSize = 13f
+            })
+            chip.addView(Button(this).apply {
+                text = "✕"; setTextColor(MUTED); textSize = 13f; background = null
+                setOnClickListener { pending.remove(p); showPending() }
+            }, LinearLayout.LayoutParams(dp(36), dp(36)))
+            pendingBar.addView(chip, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { setMargins(0, 0, dp(8), 0) })
+        }
     }
 
     private fun render() {

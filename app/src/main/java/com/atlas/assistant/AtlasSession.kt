@@ -163,20 +163,26 @@ object AtlasSession {
     // ===================================================================== //
 
     /** Commande tapée au clavier : réponse affichée (et lue si demandé). */
-    fun send(text: String, viaVoice: Boolean = false) {
+    /** Renvoie false si le message n'a pas pu partir (Atlas est déjà en train de répondre). */
+    fun send(text: String, viaVoice: Boolean = false, files: List<Picked> = emptyList()): Boolean {
         val t = text.trim()
-        if (t.isEmpty() || state == State.THINKING) return
+        if ((t.isEmpty() && files.isEmpty()) || state == State.THINKING) return false
         voiceMode = viaVoice
-        entries += Entry(fromUser = true, text = t)
+        val others = files.filter { !it.isImage }.joinToString("\n") { "📎 ${it.name}" }
+        entries += Entry(fromUser = true, text = listOf(t, others).filter { it.isNotBlank() }.joinToString("\n"),
+            images = files.filter { it.isImage }.map { it.path })
         setState(State.THINKING)
         persist()
         turnImages.clear()
         worker.execute {
-            val reply = try { brain.ask(t) } catch (e: Throwable) {
+            val reply = try {
+                brain.ask(t, files.map { Attachments.toAttachment(it) })
+            } catch (e: Throwable) {
                 Reply("Oups, une erreur inattendue : ${e.javaClass.simpleName}", error = true)
             }
             main.post { handleReply(reply) }
         }
+        return true
     }
 
     fun confirm(entry: Entry, approved: Boolean) {

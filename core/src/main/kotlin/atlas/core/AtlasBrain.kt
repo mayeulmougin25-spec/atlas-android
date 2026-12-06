@@ -7,6 +7,8 @@ import com.anthropic.errors.AnthropicIoException
 import com.anthropic.errors.AnthropicServiceException
 import com.anthropic.errors.UnauthorizedException
 import com.anthropic.models.beta.AnthropicBeta
+import com.anthropic.models.beta.messages.BetaBase64ImageSource
+import com.anthropic.models.beta.messages.BetaBase64PdfSource
 import com.anthropic.models.beta.messages.BetaCacheControlEphemeral
 import com.anthropic.models.beta.messages.BetaContentBlockParam
 import com.anthropic.models.beta.messages.BetaMessageParam
@@ -31,6 +33,16 @@ class AtlasTool(
     val sensitive: Boolean = false,
     val run: (Map<String, Any?>) -> String,
 )
+
+/** Un fichier ou une photo envoyé à Atlas avec un message. */
+sealed class Attachment(val name: String) {
+    /** Photo en base64 (JPEG, PNG, WebP ou GIF). */
+    class Image(name: String, val base64: String, val mediaType: String = "image/jpeg") : Attachment(name)
+    /** Document PDF en base64 : Claude le lit directement (texte et images). */
+    class Pdf(name: String, val base64: String) : Attachment(name)
+    /** Fichier texte (ou texte extrait d'un document Word...). */
+    class Text(name: String, val content: String) : Attachment(name)
+}
 
 data class ToolCall(val id: String, val name: String, val args: Map<String, Any?>)
 
@@ -61,6 +73,8 @@ class AtlasBrain(
 ) {
     private val history = mutableListOf<BetaMessageParam>()
     private var pending: Pending? = null
+    /** Taille de l'historique au début du tour en cours (pour annuler proprement en cas d'erreur). */
+    private var turnStart = 0
     private val toolsByName = tools.associateBy { it.name }
     private var client: AnthropicClient? = null
     private var clientKey: String? = null
@@ -105,13 +119,33 @@ class AtlasBrain(
     }
 
     @Synchronized
-    fun ask(text: String): Reply {
+    fun ask(text: String, attachments: List<Attachment> = emptyList()): Reply {
         if (apiKey().isBlank()) {
             return Reply("Il me manque ta clé API Claude. Ajoute-la dans les réglages d'Atlas.", error = true)
         }
         if (pending != null) resolvePending(approved = false)
-        history += BetaMessageParam.ofUser(text)
+        turnStart = history.size
+        history += if (attachments.isEmpty()) BetaMessageParam.ofUser(text) else userMessage(text, attachments)
         return loop(mutableListOf())
+    }
+
+    private fun userMessage(text: String, attachments: List<Attachment>): BetaMessageParam {
+        val blocks = mutableListOf<BetaContentBlockParam>()
+        for (a in attachments) when (a) {
+            is Attachment.Image -> blocks += BetaContentBlockParam.ofImage(
+                BetaBase64ImageSource.builder().data(a.base64)
+                    .mediaType(BetaBase64ImageSource.MediaType.of(a.mediaType)).build()
+            )
+            is Attachment.Pdf -> {
+                blocks += BetaContentBlockParam.ofText("Document joint : ${a.name}")
+                blocks += BetaContentBlockParam.ofDocument(BetaBase64PdfSource.builder().data(a.base64).build())
+            }
+            is Attachment.Text -> blocks += BetaContentBlockParam.ofText(
+                "Fichier joint « ${a.name} » :\n" + a.content.take(MAX_TEXT_CHARS)
+            )
+        }
+        blocks += BetaContentBlockParam.ofText(text.ifBlank { "Regarde ce que je t'envoie." })
+        return BetaMessageParam.ofUserOfContentBlockParams(blocks)
     }
 
     @Synchronized
@@ -179,11 +213,9 @@ class AtlasBrain(
 
     /** Après une erreur réseau, on ne garde pas un tour d'outils à moitié fini. */
     private fun dropDanglingTurn() {
-        while (history.isNotEmpty() && !isPlainUserText(history.last())) history.removeAt(history.lastIndex)
+        // On garde le message de l'utilisateur, on retire le reste du tour inachevé
+        while (history.size > turnStart + 1) history.removeAt(history.lastIndex)
     }
-
-    private fun isPlainUserText(m: BetaMessageParam): Boolean =
-        m.user().map { u -> u.content().isString() }.orElse(false)
 
     private fun resolvePending(approved: Boolean): MutableList<String> {
         val p = pending ?: return mutableListOf()
@@ -263,6 +295,7 @@ class AtlasBrain(
     companion object {
         private const val MAX_ROUNDS = 12
         private const val MAX_RESTORED = 40
+        private const val MAX_TEXT_CHARS = 150_000
         private const val REFUSED =
             "L'utilisateur a refusé cette action. Ne la refais pas sans qu'il le redemande."
     }
