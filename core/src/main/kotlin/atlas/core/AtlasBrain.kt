@@ -126,7 +126,35 @@ class AtlasBrain(
         if (pending != null) resolvePending(approved = false)
         turnStart = history.size
         history += if (attachments.isEmpty()) BetaMessageParam.ofUser(text) else userMessage(text, attachments)
-        return loop(mutableListOf())
+        badRequest = false
+        val reply = loop(mutableListOf())
+        if (badRequest && turnStart > 0) {
+            // Claude refuse la conversation (historique abîmé ?) : on repart du seul dernier message
+            val last = history[turnStart]
+            history.clear(); history += last; turnStart = 0
+            badRequest = false
+            val retry = loop(mutableListOf())
+            return if (retry.error) retry
+            else retry.copy(text = retry.text + "\n\n(J'ai dû oublier le début de la conversation à cause d'une erreur.)")
+        }
+        return reply
+    }
+
+    private var badRequest = false
+
+    /** Explication claire d'une erreur renvoyée par Claude. */
+    private fun explain(e: AnthropicServiceException): String {
+        val msg = runCatching { e.apiMessage().orElse(null) }.getOrNull() ?: e.message.orEmpty()
+        val low = msg.lowercase()
+        return when {
+            "credit balance" in low || "billing" in low || "credit" in low ->
+                "Ton crédit Claude est épuisé. Recharge-le sur platform.claude.com, rubrique Billing (Facturation), puis réessaie."
+            e.statusCode() == 429 -> "Tu as atteint la limite de demandes de ta clé Claude. Réessaie dans une minute."
+            e.statusCode() >= 500 -> "Les serveurs de Claude sont surchargés. Réessaie dans un instant."
+            e.statusCode() == 403 -> "Ta clé Claude n'a pas le droit d'utiliser ce modèle."
+            e.statusCode() == 404 -> "Le modèle Claude demandé est introuvable avec ta clé."
+            else -> "Claude a renvoyé une erreur (${e.statusCode()}) : ${msg.take(240)}"
+        }
     }
 
     private fun userMessage(text: String, attachments: List<Attachment>): BetaMessageParam {
@@ -202,7 +230,9 @@ class AtlasBrain(
             return Reply("Je n'arrive pas à joindre Claude. Vérifie ta connexion internet.", actions, error = true)
         } catch (e: AnthropicServiceException) {
             dropDanglingTurn()
-            return Reply("Claude a renvoyé une erreur (${e.statusCode()}). Réessaie dans un instant.", actions, error = true)
+            val text = explain(e)
+            if (e.statusCode() == 400 && !text.startsWith("Ton crédit")) badRequest = true
+            return Reply(text, actions, error = true)
         } catch (e: Exception) {
             // N'importe quelle autre erreur : on l'affiche au lieu de faire planter l'appli
             dropDanglingTurn()
