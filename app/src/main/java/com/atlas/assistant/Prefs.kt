@@ -24,6 +24,11 @@ class Prefs(context: Context) {
         get() = sp.getString("pc_code", "")!!.trim()
         set(v) = sp.edit().putString("pc_code", v.trim()).apply()
 
+    /** Jeton donné par le PC après la liaison (administrateur). */
+    var pcSession: String
+        get() = sp.getString("pc_session", "")!!
+        set(v) = sp.edit().putString("pc_session", v).apply()
+
     var wakeWordEnabled: Boolean
         get() = sp.getBoolean("wake_word", false)
         set(v) = sp.edit().putBoolean("wake_word", v).apply()

@@ -322,30 +322,58 @@ class PhoneTools(private val ctx: Context, private val prefs: Prefs) {
         }
     }
 
-    private fun askPc(path: String, body: JSONObject): String {
-        if (prefs.pcUrl.isBlank()) return "L'adresse du PC n'est pas configurée dans les réglages d'Atlas."
-        val conn = URL(prefs.pcUrl + path).openConnection() as HttpURLConnection
+    /** Liaison avec le PC : le code à 6 chiffres est échangé contre un jeton administrateur. */
+    private fun pcSession(): String? {
+        if (prefs.pcSession.isNotBlank()) return prefs.pcSession
+        if (!Regex("\\d{6}").matches(prefs.pcCode)) return null
+        val conn = URL(prefs.pcUrl + "/api/pair").openConnection() as HttpURLConnection
         try {
-            conn.requestMethod = "POST"
-            conn.connectTimeout = 4000
-            conn.readTimeout = 120000
+            conn.requestMethod = "POST"; conn.connectTimeout = 4000; conn.readTimeout = 10000
             conn.doOutput = true
             conn.setRequestProperty("Content-Type", "application/json")
-            conn.setRequestProperty("X-Atlas-Code", prefs.pcCode)
-            conn.outputStream.use { it.write(body.toString().toByteArray()) }
-            if (conn.responseCode == 401) return "Le PC refuse le code d'accès. Vérifie-le dans les réglages."
-            val json = JSONObject(conn.inputStream.bufferedReader().readText())
-            val sb = StringBuilder("Réponse du PC : ").append(json.optString("text"))
-            json.optJSONObject("confirm")?.let {
-                sb.append("\nLe PC demande confirmation pour : ").append(it.optString("description"))
-                    .append(" (confirm_id = ").append(it.optString("id"))
-                    .append("). Utilise pc_confirm si l'utilisateur est d'accord.")
-            }
-            return sb.toString()
-        } catch (e: java.io.IOException) {
-            return "Le PC ne répond pas (est-il allumé et sur le même Wi-Fi ?)."
+            conn.outputStream.use { it.write(JSONObject().put("code", prefs.pcCode).toString().toByteArray()) }
+            if (conn.responseCode != 200) return null
+            val token = JSONObject(conn.inputStream.bufferedReader().readText()).optString("session")
+            prefs.pcSession = token
+            return token
         } finally {
             conn.disconnect()
+        }
+    }
+
+    private fun askPc(path: String, body: JSONObject): String {
+        if (prefs.pcUrl.isBlank()) return "L'adresse du PC n'est pas configurée dans les réglages d'Atlas."
+        val relink = "Le PC ne reconnaît pas ce téléphone. Sur le PC, clique sur ta photo > " +
+            "« Lier un appareil », puis tape le nouveau code dans les réglages d'Atlas."
+        try {
+            val session = pcSession()
+            val conn = URL(prefs.pcUrl + path).openConnection() as HttpURLConnection
+            try {
+                conn.requestMethod = "POST"
+                conn.connectTimeout = 4000
+                conn.readTimeout = 120000
+                conn.doOutput = true
+                conn.setRequestProperty("Content-Type", "application/json")
+                if (session != null) conn.setRequestProperty("X-Atlas-Session", session)
+                else conn.setRequestProperty("X-Atlas-Code", prefs.pcCode)  // simple code d'accès (invité)
+                conn.outputStream.use { it.write(body.toString().toByteArray()) }
+                if (conn.responseCode == 401) {
+                    prefs.pcSession = ""
+                    return relink
+                }
+                val json = JSONObject(conn.inputStream.bufferedReader().readText())
+                val sb = StringBuilder("Réponse du PC : ").append(json.optString("text"))
+                json.optJSONObject("confirm")?.let {
+                    sb.append("\nLe PC demande confirmation pour : ").append(it.optString("description"))
+                        .append(" (confirm_id = ").append(it.optString("id"))
+                        .append("). Utilise pc_confirm si l'utilisateur est d'accord.")
+                }
+                return sb.toString()
+            } finally {
+                conn.disconnect()
+            }
+        } catch (e: java.io.IOException) {
+            return "Le PC ne répond pas (est-il allumé et sur le même Wi-Fi ?)."
         }
     }
 }

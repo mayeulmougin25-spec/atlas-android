@@ -94,9 +94,11 @@ class SettingsActivity : Activity() {
         note("Samsung : Paramètres > Batterie > Limites d'utilisation en arrière-plan > Applis jamais en veille > ajoute Atlas.")
 
         section("5. Relier ton PC (facultatif)")
-        note("Adresse et code affichés dans la fenêtre d'Atlas sur le PC (même Wi-Fi).")
+        note("Adresse affichée dans la fenêtre d'Atlas sur le PC (même Wi-Fi). Pour qu'Atlas te " +
+            "reconnaisse comme son créateur : sur le PC, clique sur ta photo > « Lier un appareil » " +
+            "et tape ici le code à 6 chiffres.")
         pcUrl = field("Adresse du PC, ex : http://192.168.1.20:8765", prefs.pcUrl)
-        pcCode = field("Code d'accès du PC", prefs.pcCode)
+        pcCode = field("Code de liaison (6 chiffres)", prefs.pcCode)
 
         val save = Button(this).apply {
             text = "Enregistrer"; setTextColor(BG); textSize = 16f
@@ -116,7 +118,9 @@ class SettingsActivity : Activity() {
         prefs.pcUrl = url.substringBefore("/#")
         // Si l'utilisateur a collé l'adresse complète du PC (avec #code=...), on récupère le code
         val codeFromUrl = pcUrl.text.toString().substringAfter("#code=", "")
-        prefs.pcCode = pcCode.text.toString().ifBlank { codeFromUrl }
+        val newCode = pcCode.text.toString().ifBlank { codeFromUrl }.trim()
+        if (newCode != prefs.pcCode) prefs.pcSession = ""  // nouveau code : nouvelle liaison
+        prefs.pcCode = newCode
 
         val wantWake = wake.isChecked
         prefs.wakeWordEnabled = wantWake
