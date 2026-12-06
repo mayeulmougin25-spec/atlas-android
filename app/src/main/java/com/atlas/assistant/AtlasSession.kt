@@ -83,7 +83,7 @@ object AtlasSession {
 
     private fun systemPrompt(): String {
         val now = SimpleDateFormat("EEEE d MMMM yyyy, HH:mm", Locale.FRANCE).format(Date())
-        val who = if (prefs.userName.isNotBlank()) " L'utilisateur s'appelle ${prefs.userName}." else ""
+        val who = if (prefs.userName.isNotBlank()) " Le propriétaire de ce téléphone est ${prefs.userName} : c'est ton créateur et administrateur, il t'a conçu et programmé." else " Le propriétaire de ce téléphone est ton créateur et administrateur."
         val pc = if (prefs.pcUrl.isNotBlank()) "Tu peux aussi agir sur son PC Windows avec l'outil ask_pc."
         else "Le PC n'est pas encore relié : si on te demande d'agir sur le PC, explique qu'il faut renseigner son adresse dans les réglages."
         val memory = prefs.memory
