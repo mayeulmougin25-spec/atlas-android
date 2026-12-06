@@ -155,14 +155,15 @@ class MainActivity : Activity() {
             text = SpannableString("ATLAS AI").apply {
                 setSpan(ForegroundColorSpan(RED), 6, 8, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             }
-            setTextColor(CYAN); textSize = 19f
-            letterSpacing = 0.3f; typeface = Typeface.DEFAULT_BOLD
+            setTextColor(CYAN); textSize = 17f; maxLines = 1
+            letterSpacing = 0.18f; typeface = Typeface.DEFAULT_BOLD
         }
         stateView = TextView(this).apply {
             setTextColor(MUTED); textSize = 12f; maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
         }
         val historyBtn = smallButton("☰") { showHistory() }
+        val pcBtn = smallButton("💻") { showPcPower() }
         val reset = smallButton("+") { AtlasSession.reset() }
         val settings = smallButton("⚙") { startActivity(Intent(this, SettingsActivity::class.java)) }
         val titles = LinearLayout(this).apply {
@@ -170,7 +171,7 @@ class MainActivity : Activity() {
             addView(title); addView(stateView)
         }
         header.addView(titles, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-        header.addView(historyBtn); header.addView(reset); header.addView(settings)
+        header.addView(pcBtn); header.addView(historyBtn); header.addView(reset); header.addView(settings)
         root.addView(header)
 
         // Conversation
@@ -236,7 +237,8 @@ class MainActivity : Activity() {
     private fun smallButton(label: String, onClick: () -> Unit) = Button(this).apply {
         text = label; textSize = 18f; setTextColor(TEXT)
         background = rounded(PANEL, Color.parseColor("#33A5DBF8"), 10)
-        layoutParams = LinearLayout.LayoutParams(dp(46), dp(42)).apply { setMargins(dp(6), 0, 0, 0) }
+        layoutParams = LinearLayout.LayoutParams(dp(40), dp(40)).apply { setMargins(dp(4), 0, 0, 0) }
+        setPadding(0, 0, 0, 0)
         setOnClickListener { onClick() }
     }
 
@@ -455,6 +457,39 @@ class MainActivity : Activity() {
         } catch (_: Exception) {
             Toast.makeText(this, "Ouvre l'appli Galerie, album « Atlas ».", Toast.LENGTH_LONG).show()
         }
+    }
+
+    // ===================================================================== //
+    //  Allumer / éteindre Atlas sur le PC
+    // ===================================================================== //
+    private fun showPcPower() {
+        val tools = AtlasSession.phoneTools
+        Toast.makeText(this, "Je regarde si le PC répond…", Toast.LENGTH_SHORT).show()
+        Thread {
+            val st = tools.pcState()
+            runOnUiThread {
+                if (isFinishing) return@runOnUiThread
+                val b = AlertDialog.Builder(this).setTitle("💻  Atlas sur le PC").setMessage(st.description)
+                when (st) {
+                    PhoneTools.PcState.OFF -> b.setPositiveButton("Allumer Atlas") { _, _ -> pcAction("Démarrage d'Atlas sur le PC… (≈ 20 s)") { tools.startPcAtlas() } }
+                    PhoneTools.PcState.ON -> b.setPositiveButton("Éteindre Atlas") { _, _ -> pcAction("Extinction…") { tools.stopPcAtlas() } }
+                    PhoneTools.PcState.UNREACHABLE -> b.setPositiveButton("Réessayer") { _, _ -> showPcPower() }
+                    PhoneTools.PcState.NOT_SET -> b.setPositiveButton("Réglages") { _, _ ->
+                        startActivity(Intent(this, SettingsActivity::class.java)) }
+                }
+                b.setNegativeButton("Fermer", null).show()
+            }
+        }.start()
+    }
+
+    private fun pcAction(waiting: String, action: () -> String) {
+        Toast.makeText(this, waiting, Toast.LENGTH_LONG).show()
+        Thread {
+            val msg = runCatching(action).getOrElse { "Erreur : ${it.javaClass.simpleName}" }
+            runOnUiThread {
+                if (!isFinishing) AlertDialog.Builder(this).setMessage(msg).setPositiveButton("OK", null).show()
+            }
+        }.start()
     }
 
     // ===================================================================== //

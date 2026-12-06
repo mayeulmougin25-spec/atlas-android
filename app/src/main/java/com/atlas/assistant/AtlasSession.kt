@@ -47,6 +47,8 @@ object AtlasSession {
     private lateinit var tts: TextToSpeech
     lateinit var history: History
         private set
+    lateinit var phoneTools: PhoneTools
+        private set
 
     /** Identifiant de la conversation en cours (pour l'historique). */
     var currentId: String = ""
@@ -80,7 +82,7 @@ object AtlasSession {
         app = context.applicationContext
         prefs = Prefs(app)
         history = History(app)
-        val phoneTools = PhoneTools(app, prefs).apply { imageSink = { turnImages += it } }
+        phoneTools = PhoneTools(app, prefs).apply { imageSink = { turnImages += it } }
         brain = AtlasBrain(
             apiKey = { prefs.apiKey },
             tools = phoneTools.all(),

@@ -207,6 +207,18 @@ class PhoneTools(private val ctx: Context, private val prefs: Prefs) {
 
         // ---------------- Le PC ----------------
         AtlasTool(
+            "pc_atlas_power",
+            "Allume ou éteint Atlas sur le PC Windows (le PC lui-même doit être allumé), ou vérifie son état. " +
+                "Inutile avant ask_pc : ask_pc lance Atlas sur le PC tout seul si besoin.",
+            mapOf("action" to str(enum = listOf("allumer", "eteindre", "etat"))), listOf("action"),
+        ) { a ->
+            when (a.str("action")) {
+                "allumer" -> startPcAtlas()
+                "eteindre" -> stopPcAtlas()
+                else -> pcState().description
+            }
+        },
+        AtlasTool(
             "ask_pc",
             "Transmet une demande à Atlas sur le PC Windows de l'utilisateur (ouvrir une appli sur " +
                 "le PC, musique du PC, fichiers, éteindre le PC, CRÉER UNE IMAGE / un dessin, Gmail, " +
@@ -346,7 +358,102 @@ class PhoneTools(private val ctx: Context, private val prefs: Prefs) {
         }
     }
 
+    // ===================================================================== //
+    //  Allumer / éteindre Atlas sur le PC (grâce au « veilleur » du PC)
+    // ===================================================================== //
+    enum class PcState(val description: String) {
+        ON("Atlas est allumé sur le PC."),
+        OFF("Le PC est allumé mais Atlas est éteint."),
+        UNREACHABLE("Le PC ne répond pas : il est éteint, en veille, ou pas sur le même Wi-Fi."),
+        NOT_SET("L'adresse du PC n'est pas configurée dans les réglages d'Atlas."),
+    }
+
+    private fun veilleurUrl(): String {
+        val u = Uri.parse(prefs.pcUrl)
+        return "${u.scheme ?: "http"}://${u.host}:8766"
+    }
+
+    private fun httpCode(url: String, method: String = "GET", session: String? = null, timeout: Int = 2500): Int {
+        val conn = URL(url).openConnection() as HttpURLConnection
+        return try {
+            conn.requestMethod = method; conn.connectTimeout = timeout; conn.readTimeout = 8000
+            session?.let { conn.setRequestProperty("X-Atlas-Session", it) }
+            if (method == "POST") { conn.doOutput = true; conn.outputStream.use { it.write("{}".toByteArray()) } }
+            conn.responseCode
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    /** État d'Atlas sur le PC (appel réseau : à faire en arrière-plan). */
+    fun pcState(): PcState {
+        if (prefs.pcUrl.isBlank()) return PcState.NOT_SET
+        if (runCatching { httpCode(prefs.pcUrl + "/api/public") == 200 }.getOrDefault(false)) return PcState.ON
+        val veilleur = runCatching {
+            val conn = URL(veilleurUrl() + "/etat").openConnection() as HttpURLConnection
+            try {
+                conn.connectTimeout = 2500; conn.readTimeout = 4000
+                JSONObject(conn.inputStream.bufferedReader().readText()).optBoolean("atlas")
+            } finally { conn.disconnect() }
+        }.getOrNull()
+        return when (veilleur) {
+            null -> PcState.UNREACHABLE
+            true -> PcState.ON
+            false -> PcState.OFF
+        }
+    }
+
+    /** Lance Atlas sur le PC et attend qu'il soit prêt (jusqu'à 90 s). */
+    fun startPcAtlas(): String {
+        when (pcState()) {
+            PcState.ON -> return "Atlas est déjà allumé sur le PC."
+            PcState.NOT_SET -> return PcState.NOT_SET.description
+            PcState.UNREACHABLE -> return PcState.UNREACHABLE.description +
+                " (Si le PC est bien allumé : lance Atlas une fois sur le PC avec la dernière version, " +
+                "ça installe ce qui permet de l'allumer depuis le téléphone.)"
+            PcState.OFF -> {}
+        }
+        val session = prefs.pcSession
+        if (session.isBlank()) return "Ce téléphone n'est pas encore lié au PC. Sur le PC : ta photo > « Lier un appareil », " +
+            "puis tape le code dans les réglages d'Atlas."
+        val code = runCatching { httpCode(veilleurUrl() + "/lancer", "POST", session) }.getOrDefault(-1)
+        if (code == 401) return "Le PC ne reconnaît plus ce téléphone : refais la liaison (« Lier un appareil » sur le PC)."
+        if (code != 200) return "Le PC n'a pas pu lancer Atlas (erreur $code)."
+        val t0 = System.currentTimeMillis()
+        while (System.currentTimeMillis() - t0 < 90_000) {
+            Thread.sleep(2000)
+            if (runCatching { httpCode(prefs.pcUrl + "/api/public") == 200 }.getOrDefault(false)) {
+                return "Atlas est allumé sur le PC."
+            }
+        }
+        return "Atlas met du temps à démarrer sur le PC. Réessaie dans une minute."
+    }
+
+    fun stopPcAtlas(): String {
+        if (prefs.pcUrl.isBlank()) return PcState.NOT_SET.description
+        val session = prefs.pcSession.ifBlank { return "Ce téléphone n'est pas lié au PC (administrateur seulement)." }
+        return when (runCatching { httpCode(prefs.pcUrl + "/api/shutdown", "POST", session) }.getOrDefault(-1)) {
+            200 -> "Atlas est éteint sur le PC. Le PC, lui, reste allumé."
+            401, 403 -> "Le PC refuse : refais la liaison du téléphone (« Lier un appareil » sur le PC)."
+            -1 -> "Atlas était déjà éteint sur le PC (ou le PC ne répond pas)."
+            else -> "Le PC n'a pas pu éteindre Atlas."
+        }
+    }
+
+    /** Envoie une demande au PC ; si Atlas y est éteint, on l'allume d'abord. */
     private fun askPc(path: String, body: JSONObject): String {
+        val first = askPcOnce(path, body)
+        if (first !== PC_REFUSED) return first
+        if (pcState() != PcState.OFF) return "Le PC ne répond pas (est-il allumé et sur le même Wi-Fi ?)."
+        val started = startPcAtlas()
+        if (!started.startsWith("Atlas est allumé")) return started
+        val second = askPcOnce(path, body)
+        return if (second === PC_REFUSED) "Le PC ne répond pas." else "(J'ai d'abord allumé Atlas sur le PC.) $second"
+    }
+
+    private val PC_REFUSED = String("refused".toCharArray())
+
+    private fun askPcOnce(path: String, body: JSONObject): String {
         if (prefs.pcUrl.isBlank()) return "L'adresse du PC n'est pas configurée dans les réglages d'Atlas."
         val relink = "Le PC ne reconnaît pas ce téléphone. Sur le PC, clique sur ta photo > " +
             "« Lier un appareil », puis tape le nouveau code dans les réglages d'Atlas."
@@ -393,6 +500,8 @@ class PhoneTools(private val ctx: Context, private val prefs: Prefs) {
             } finally {
                 conn.disconnect()
             }
+        } catch (e: java.net.ConnectException) {
+            return PC_REFUSED     // PC allumé mais Atlas éteint : askPc va l'allumer
         } catch (e: java.net.SocketTimeoutException) {
             return "Le PC met trop de temps à répondre. La demande continue peut-être sur le PC."
         } catch (e: java.io.IOException) {
