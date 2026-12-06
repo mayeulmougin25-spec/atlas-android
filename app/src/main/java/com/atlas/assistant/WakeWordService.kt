@@ -38,6 +38,19 @@ class WakeWordService : Service(), AtlasSession.MicGate {
         private const val MODEL_URL = "https://alphacephei.com/vosk/models/vosk-model-small-fr-0.22.zip"
         private const val MODEL_DIR = "vosk-model-small-fr-0.22"
         private const val SAMPLE_RATE = 16000
+        private const val MIN_CONF = 0.92
+
+        /** « atlas » + des mots courants qui « absorbent » les autres paroles. */
+        private val GRAMMAR = org.json.JSONArray(listOf(
+            "atlas", "ok atlas", "[unk]",
+            "à", "la", "le", "les", "las", "là", "a", "as", "un", "une", "de", "des", "du", "et", "est",
+            "il", "elle", "on", "je", "tu", "nous", "vous", "ils", "ça", "ce", "qui", "que", "quoi",
+            "pas", "plus", "oui", "non", "bon", "bah", "alors", "voilà", "salut", "merci", "attends",
+            "allez", "classe", "glace", "place", "tasse", "classe", "atlantique", "atelier", "attaque",
+            "à la", "allô", "hélas", "lasse", "tas", "ta", "tes", "toi", "moi", "là-bas", "matelas",
+            "palace", "atlas ok", "chat", "va", "fait", "faire", "dit", "dire", "vois", "voir", "bien",
+            "très", "trop", "aussi", "mais", "donc", "car", "avec", "pour", "dans", "sur", "comme",
+        ).distinct()).toString()
 
         fun start(ctx: Context) {
             if (ctx.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) !=
@@ -173,8 +186,9 @@ class WakeWordService : Service(), AtlasSession.MicGate {
         val m = model ?: return
         if (destroyed || paused || listenThread != null) return
         val rec = try {
-            // Grammaire réduite : on ne cherche que « atlas », le reste est ignoré
-            Recognizer(m, SAMPLE_RATE.toFloat(), "[\"atlas\", \"ok atlas\", \"[unk]\"]")
+            // On cherche « atlas » au milieu de mots courants « leurres » : une phrase
+            // quelconque (vidéo, conversation) tombe sur les leurres et non sur « atlas ».
+            Recognizer(m, SAMPLE_RATE.toFloat(), GRAMMAR).apply { setWords(true) }
         } catch (e: Exception) {
             updateNotification("Erreur du modèle vocal : ${e.message}"); return
         }
@@ -207,10 +221,10 @@ class WakeWordService : Service(), AtlasSession.MicGate {
                 val n = recorder.read(buf, 0, buf.size)
                 if (n < 0) { failed = true; break }               // micro coupé : on réessaiera
                 if (n == 0) continue
-                val json = if (rec.acceptWaveForm(buf, n)) rec.result else rec.partialResult
-                if (json.contains("atlas")) {
-                    val key = if (json.contains("\"partial\"")) "partial" else "text"
-                    main.post { check(json, key) }
+                // Seulement les phrases terminées (pas les bouts de phrase en cours)
+                if (rec.acceptWaveForm(buf, n)) {
+                    val json = rec.result
+                    if (json.contains("atlas")) main.post { check(json) }
                 }
             }
         } catch (t: Throwable) {
@@ -248,9 +262,16 @@ class WakeWordService : Service(), AtlasSession.MicGate {
         main.postDelayed({ startListening() }, 300)
     }
 
-    private fun check(json: String?, key: String) {
-        val text = runCatching { JSONObject(json ?: "{}").optString(key) }.getOrDefault("")
-        if (!text.contains("atlas")) return
+    private fun check(json: String) {
+        // Il faut que la phrase COMMENCE par « atlas » (ou « ok atlas »), reconnu avec une forte
+        // certitude : un « atlas » au milieu d'une phrase (vidéo, discussion) est ignoré.
+        val arr = runCatching { JSONObject(json).optJSONArray("result") }.getOrNull() ?: return
+        val words = (0 until arr.length()).map { arr.getJSONObject(it) }.filter { it.optString("word") != "[unk]" }
+        val first = words.indexOfFirst { it.optString("word") == "atlas" }
+        val sure = first == 0 || (first == 1 && words[0].optString("word") == "ok")
+        if (!sure || words[first].optDouble("conf", 0.0) < MIN_CONF) return
+        // Si une vidéo ou de la musique joue sur le téléphone, on ignore (c'est elle qui parle)
+        if (getSystemService(android.media.AudioManager::class.java).isMusicActive) return
         val now = System.currentTimeMillis()
         if (now - lastTrigger < 3000) return
         lastTrigger = now
