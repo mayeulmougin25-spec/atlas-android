@@ -18,8 +18,10 @@ import org.vosk.LibVosk
 import org.vosk.LogLevel
 import org.vosk.Model
 import org.vosk.Recognizer
-import org.vosk.android.RecognitionListener
-import org.vosk.android.SpeechService
+import android.annotation.SuppressLint
+import android.media.AudioFormat
+import android.media.AudioRecord
+import android.media.MediaRecorder
 import java.io.File
 import java.net.URL
 import java.util.zip.ZipInputStream
@@ -28,13 +30,14 @@ import java.util.zip.ZipInputStream
  * Écoute en continu le mot « Atlas », directement sur le téléphone (sans
  * internet) grâce à Vosk. Quand il l'entend, il passe la main à AtlasSession.
  */
-class WakeWordService : Service(), RecognitionListener, AtlasSession.MicGate {
+class WakeWordService : Service(), AtlasSession.MicGate {
 
     companion object {
         private const val CHANNEL = "atlas_wake"
         private const val NOTIF_ID = 1
         private const val MODEL_URL = "https://alphacephei.com/vosk/models/vosk-model-small-fr-0.22.zip"
         private const val MODEL_DIR = "vosk-model-small-fr-0.22"
+        private const val SAMPLE_RATE = 16000
 
         fun start(ctx: Context) {
             if (ctx.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) !=
@@ -53,7 +56,8 @@ class WakeWordService : Service(), RecognitionListener, AtlasSession.MicGate {
 
     private val main = Handler(Looper.getMainLooper())
     private var model: Model? = null
-    private var speech: SpeechService? = null
+    /** Le fil qui écoute le micro (null = pas d'écoute). */
+    @Volatile private var listenThread: Thread? = null
     private var paused = false
     private var lastTrigger = 0L
     @Volatile private var destroyed = false
@@ -86,7 +90,7 @@ class WakeWordService : Service(), RecognitionListener, AtlasSession.MicGate {
     override fun onDestroy() {
         destroyed = true
         if (AtlasSession.micGate === this) AtlasSession.micGate = null
-        runCatching { speech?.shutdown() }; speech = null
+        stopListening()
         runCatching { model?.close() }; model = null
         super.onDestroy()
     }
@@ -167,20 +171,71 @@ class WakeWordService : Service(), RecognitionListener, AtlasSession.MicGate {
     // ------------------------------------------------------------------ //
     private fun startListening() {
         val m = model ?: return
-        if (destroyed || paused || speech != null) return
-        try {
+        if (destroyed || paused || listenThread != null) return
+        val rec = try {
             // Grammaire réduite : on ne cherche que « atlas », le reste est ignoré
-            val rec = Recognizer(m, 16000f, "[\"atlas\", \"ok atlas\", \"[unk]\"]")
-            speech = SpeechService(rec, 16000f).also { it.startListening(this) }
-            updateNotification("Dis « Atlas » pour me parler")
+            Recognizer(m, SAMPLE_RATE.toFloat(), "[\"atlas\", \"ok atlas\", \"[unk]\"]")
         } catch (e: Exception) {
-            updateNotification("Micro indisponible : ${e.message}")
+            updateNotification("Erreur du modèle vocal : ${e.message}"); return
+        }
+        val t = Thread({ listenLoop(rec) }, "atlas-ecoute").apply { isDaemon = true }
+        listenThread = t
+        t.start()
+        updateNotification("Dis « Atlas » pour me parler")
+    }
+
+    /**
+     * Notre propre boucle d'écoute. Si le micro est pris par une autre appli
+     * ou coupé par Android, on s'arrête proprement et on réessaie plus tard,
+     * au lieu de faire planter Atlas.
+     */
+    @SuppressLint("MissingPermission")
+    private fun listenLoop(rec: Recognizer) {
+        val me = Thread.currentThread()
+        var recorder: AudioRecord? = null
+        var failed = false
+        try {
+            val min = AudioRecord.getMinBufferSize(SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
+            if (min <= 0) throw java.io.IOException("micro indisponible")
+            val chunk = maxOf(min / 2, SAMPLE_RATE / 5)          // environ 0,2 s de son
+            recorder = AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, SAMPLE_RATE,
+                AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(min, chunk * 4))
+            if (recorder.state != AudioRecord.STATE_INITIALIZED) throw java.io.IOException("micro occupé")
+            recorder.startRecording()
+            val buf = ShortArray(chunk)
+            while (listenThread === me && !destroyed) {
+                val n = recorder.read(buf, 0, buf.size)
+                if (n < 0) { failed = true; break }               // micro coupé : on réessaiera
+                if (n == 0) continue
+                val json = if (rec.acceptWaveForm(buf, n)) rec.result else rec.partialResult
+                if (json.contains("atlas")) {
+                    val key = if (json.contains("\"partial\"")) "partial" else "text"
+                    main.post { check(json, key) }
+                }
+            }
+        } catch (t: Throwable) {
+            failed = true
+        } finally {
+            runCatching { recorder?.stop() }
+            runCatching { recorder?.release() }
+            runCatching { rec.close() }
+        }
+        main.post {
+            if (listenThread === me) {
+                listenThread = null
+                if (failed && !destroyed && !paused) {
+                    updateNotification("Micro occupé, je réessaie…")
+                    main.postDelayed({ startListening() }, 3000)
+                }
+            }
         }
     }
 
     private fun stopListening() {
-        runCatching { speech?.shutdown() }
-        speech = null
+        val t = listenThread ?: return
+        listenThread = null
+        t.interrupt()
+        runCatching { t.join(600) }   // on laisse le micro se libérer avant que Google le prenne
     }
 
     override fun pause() {
@@ -217,15 +272,5 @@ class WakeWordService : Service(), RecognitionListener, AtlasSession.MicGate {
         } else {
             AtlasSession.startListening()
         }
-    }
-
-    override fun onPartialResult(hypothesis: String?) = check(hypothesis, "partial")
-    override fun onResult(hypothesis: String?) = check(hypothesis, "text")
-    override fun onFinalResult(hypothesis: String?) = check(hypothesis, "text")
-    override fun onError(exception: Exception?) {
-        stopListening(); main.postDelayed({ startListening() }, 2000)
-    }
-    override fun onTimeout() {
-        stopListening(); startListening()
     }
 }
