@@ -1,0 +1,351 @@
+package com.atlas.assistant
+
+import android.Manifest
+import android.app.SearchManager
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.hardware.camera2.CameraCharacteristics
+import android.hardware.camera2.CameraManager
+import android.media.AudioManager
+import android.net.Uri
+import android.os.BatteryManager
+import android.os.Build
+import android.provider.AlarmClock
+import android.provider.ContactsContract
+import android.provider.MediaStore
+import android.provider.Settings
+import android.telephony.SmsManager
+import android.view.KeyEvent
+import atlas.core.AtlasTool
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.text.Normalizer
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/**
+ * Les capacités d'Atlas sur le téléphone. Pour en ajouter une, ajoute un
+ * AtlasTool(...) dans la liste : Claude le découvrira tout seul.
+ */
+class PhoneTools(private val ctx: Context, private val prefs: Prefs) {
+
+    private fun str(type: String = "string", desc: String? = null, enum: List<String>? = null) =
+        buildMap<String, Any> {
+            put("type", type)
+            desc?.let { put("description", it) }
+            enum?.let { put("enum", it) }
+        }
+
+    fun all(): List<AtlasTool> = listOf(
+        // ---------------- Infos ----------------
+        AtlasTool("get_datetime", "Date et heure actuelles.") {
+            SimpleDateFormat("EEEE d MMMM yyyy, HH:mm", Locale.FRANCE).format(Date())
+        },
+        AtlasTool("battery_status", "Niveau de batterie du téléphone et s'il est en charge.") {
+            val bm = ctx.getSystemService(BatteryManager::class.java)
+            val level = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
+            "Batterie à $level %" + if (bm.isCharging) ", en charge." else "."
+        },
+
+        // ---------------- Alarmes et minuteurs ----------------
+        AtlasTool(
+            "set_alarm", "Crée une alarme dans l'application Horloge.",
+            mapOf("hour" to str("integer", "0-23"), "minute" to str("integer", "0-59"),
+                "label" to str(desc = "Nom de l'alarme (facultatif)")),
+            listOf("hour", "minute"),
+        ) { a ->
+            val i = Intent(AlarmClock.ACTION_SET_ALARM)
+                .putExtra(AlarmClock.EXTRA_HOUR, a.int("hour"))
+                .putExtra(AlarmClock.EXTRA_MINUTES, a.int("minute"))
+                .putExtra(AlarmClock.EXTRA_SKIP_UI, true)
+            a.str("label")?.let { i.putExtra(AlarmClock.EXTRA_MESSAGE, it) }
+            launch(i)
+            "Alarme réglée à %02dh%02d.".format(a.int("hour"), a.int("minute"))
+        },
+        AtlasTool(
+            "set_timer", "Lance un minuteur.",
+            mapOf("seconds" to str("integer", "Durée en secondes"), "label" to str()),
+            listOf("seconds"),
+        ) { a ->
+            val i = Intent(AlarmClock.ACTION_SET_TIMER)
+                .putExtra(AlarmClock.EXTRA_LENGTH, a.int("seconds"))
+                .putExtra(AlarmClock.EXTRA_SKIP_UI, true)
+            a.str("label")?.let { i.putExtra(AlarmClock.EXTRA_MESSAGE, it) }
+            launch(i)
+            "Minuteur lancé pour ${a.int("seconds")} secondes."
+        },
+        AtlasTool("show_alarms", "Ouvre la liste des alarmes.") {
+            launch(Intent(AlarmClock.ACTION_SHOW_ALARMS)); "Liste des alarmes ouverte."
+        },
+
+        // ---------------- Appels et SMS (avec confirmation) ----------------
+        AtlasTool(
+            "call", "Appelle un contact (nom) ou un numéro.",
+            mapOf("contact" to str(desc = "Nom du contact ou numéro")), listOf("contact"),
+            sensitive = true,
+        ) { a ->
+            need(Manifest.permission.CALL_PHONE, "passer des appels")
+            val (name, number) = findContact(a.str("contact")!!)
+            launch(Intent(Intent.ACTION_CALL, Uri.parse("tel:" + Uri.encode(number))))
+            "Appel de $name ($number) en cours."
+        },
+        AtlasTool(
+            "send_sms", "Envoie un SMS à un contact (nom) ou un numéro.",
+            mapOf("contact" to str(), "message" to str()), listOf("contact", "message"),
+            sensitive = true,
+        ) { a ->
+            need(Manifest.permission.SEND_SMS, "envoyer des SMS")
+            val (name, number) = findContact(a.str("contact")!!)
+            val sms = if (Build.VERSION.SDK_INT >= 31) ctx.getSystemService(SmsManager::class.java)
+            else @Suppress("DEPRECATION") SmsManager.getDefault()
+            sms.sendMultipartTextMessage(number, null, sms.divideMessage(a.str("message")), null, null)
+            "SMS envoyé à $name."
+        },
+        AtlasTool(
+            "find_contact", "Cherche le numéro d'un contact.",
+            mapOf("name" to str()), listOf("name"),
+        ) { a -> val (n, num) = findContact(a.str("name")!!); "$n : $num" },
+
+        // ---------------- Applis et réglages ----------------
+        AtlasTool(
+            "open_app", "Ouvre une application installée (WhatsApp, Instagram, Spotify, appareil photo...).",
+            mapOf("name" to str()), listOf("name"),
+        ) { a -> openApp(a.str("name")!!) },
+        AtlasTool(
+            "flashlight", "Allume ou éteint la lampe torche.",
+            mapOf("on" to str("boolean")), listOf("on"),
+        ) { a ->
+            val cm = ctx.getSystemService(CameraManager::class.java)
+            val id = cm.cameraIdList.first {
+                cm.getCameraCharacteristics(it).get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
+            }
+            cm.setTorchMode(id, a["on"] == true)
+            if (a["on"] == true) "Lampe allumée." else "Lampe éteinte."
+        },
+        AtlasTool(
+            "volume", "Règle le volume multimédia : up, down, mute, unmute, ou set avec level 0-100.",
+            mapOf("action" to str(enum = listOf("up", "down", "mute", "unmute", "set")),
+                "level" to str("integer", "0-100, pour set")),
+            listOf("action"),
+        ) { a ->
+            val am = ctx.getSystemService(AudioManager::class.java)
+            val s = AudioManager.STREAM_MUSIC
+            when (a.str("action")) {
+                "up" -> am.adjustStreamVolume(s, AudioManager.ADJUST_RAISE, AudioManager.FLAG_SHOW_UI)
+                "down" -> am.adjustStreamVolume(s, AudioManager.ADJUST_LOWER, AudioManager.FLAG_SHOW_UI)
+                "mute" -> am.adjustStreamVolume(s, AudioManager.ADJUST_MUTE, AudioManager.FLAG_SHOW_UI)
+                "unmute" -> am.adjustStreamVolume(s, AudioManager.ADJUST_UNMUTE, AudioManager.FLAG_SHOW_UI)
+                "set" -> am.setStreamVolume(s, am.getStreamMaxVolume(s) * a.int("level").coerceIn(0, 100) / 100,
+                    AudioManager.FLAG_SHOW_UI)
+            }
+            "Volume : ${a.str("action")}."
+        },
+        AtlasTool(
+            "open_settings", "Ouvre un écran de réglages du téléphone.",
+            mapOf("section" to str(enum = listOf("wifi", "bluetooth", "internet", "volume", "display",
+                "battery", "location", "general"))),
+            listOf("section"),
+        ) { a -> openSettings(a.str("section")!!) },
+
+        // ---------------- Navigation et musique ----------------
+        AtlasTool(
+            "navigate", "Lance le GPS (Google Maps) vers une destination.",
+            mapOf("destination" to str(), "mode" to str(enum = listOf("driving", "walking", "bicycling", "transit"))),
+            listOf("destination"),
+        ) { a -> navigate(a.str("destination")!!, a.str("mode") ?: "driving") },
+        AtlasTool(
+            "play_music", "Joue une chanson, un artiste ou une playlist (Spotify, YouTube Music...).",
+            mapOf("query" to str(), "app" to str(enum = listOf("spotify", "youtube_music", "default"))),
+            listOf("query"),
+        ) { a -> playMusic(a.str("query")!!, a.str("app") ?: "default") },
+        AtlasTool(
+            "media_control", "Contrôle la lecture en cours : play_pause, next, previous.",
+            mapOf("action" to str(enum = listOf("play_pause", "next", "previous"))), listOf("action"),
+        ) { a ->
+            val code = when (a.str("action")) {
+                "next" -> KeyEvent.KEYCODE_MEDIA_NEXT
+                "previous" -> KeyEvent.KEYCODE_MEDIA_PREVIOUS
+                else -> KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
+            }
+            val am = ctx.getSystemService(AudioManager::class.java)
+            am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
+            am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
+            "Fait."
+        },
+        AtlasTool(
+            "open_website", "Ouvre une page web ou une recherche Google dans le navigateur.",
+            mapOf("url_or_search" to str()), listOf("url_or_search"),
+        ) { a ->
+            val q = a.str("url_or_search")!!
+            val url = if (q.startsWith("http")) q
+            else if (!q.contains(' ') && q.contains('.')) "https://$q"
+            else "https://www.google.com/search?q=" + Uri.encode(q)
+            launch(Intent(Intent.ACTION_VIEW, Uri.parse(url))); "Page ouverte."
+        },
+
+        // ---------------- Mémoire ----------------
+        AtlasTool(
+            "remember", "Mémorise durablement une info sur l'utilisateur (prénom, préférences, proches...).",
+            mapOf("fact" to str()), listOf("fact"),
+        ) { a -> prefs.memory = prefs.memory + a.str("fact")!!; "C'est noté." },
+        AtlasTool(
+            "forget", "Oublie les souvenirs qui contiennent ce mot-clé.",
+            mapOf("keyword" to str()), listOf("keyword"),
+        ) { a ->
+            val k = a.str("keyword")!!.lowercase()
+            val before = prefs.memory
+            prefs.memory = before.filterNot { it.lowercase().contains(k) }
+            "${before.size - prefs.memory.size} souvenir(s) oublié(s)."
+        },
+
+        // ---------------- Le PC ----------------
+        AtlasTool(
+            "ask_pc",
+            "Transmet une demande à Atlas sur le PC Windows de l'utilisateur (ouvrir une appli sur " +
+                "le PC, musique du PC, fichiers, éteindre le PC...). Écris la demande en français.",
+            mapOf("request" to str()), listOf("request"),
+        ) { a -> askPc("/api/chat", JSONObject().put("text", a.str("request"))) },
+        AtlasTool(
+            "pc_confirm", "Valide ou refuse une action que le PC a demandé à confirmer.",
+            mapOf("confirm_id" to str(), "approved" to str("boolean")), listOf("confirm_id", "approved"),
+            sensitive = true,
+        ) { a ->
+            askPc("/api/confirm", JSONObject().put("id", a.str("confirm_id")).put("approved", a["approved"] == true))
+        },
+    )
+
+    // ===================================================================== //
+
+    private fun Map<String, Any?>.str(k: String) = this[k]?.toString()?.takeIf { it.isNotBlank() }
+    private fun Map<String, Any?>.int(k: String) = (this[k] as? Number)?.toInt() ?: this[k].toString().toDouble().toInt()
+
+    private fun launch(i: Intent) {
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        ctx.startActivity(i)
+    }
+
+    private fun need(permission: String, what: String) {
+        if (ctx.checkSelfPermission(permission) != PackageManager.PERMISSION_GRANTED) {
+            throw IllegalStateException("Atlas n'a pas l'autorisation de $what. Ouvre les réglages d'Atlas.")
+        }
+    }
+
+    private fun normalize(s: String) = Normalizer.normalize(s.lowercase().trim(), Normalizer.Form.NFD)
+        .replace(Regex("\\p{M}"), "")
+
+    private fun findContact(query: String): Pair<String, String> {
+        val digits = query.filter { it.isDigit() || it == '+' }
+        if (digits.length >= 6 && digits.length >= query.count { !it.isWhitespace() } - 2) return query to digits
+        need(Manifest.permission.READ_CONTACTS, "lire tes contacts")
+        val found = mutableListOf<Pair<String, String>>()
+        ctx.contentResolver.query(
+            ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+            arrayOf(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME, ContactsContract.CommonDataKinds.Phone.NUMBER),
+            null, null, null,
+        )?.use { c ->
+            while (c.moveToNext()) found += (c.getString(0) ?: "") to (c.getString(1) ?: "")
+        }
+        val target = normalize(query)
+        val best = found.firstOrNull { normalize(it.first) == target }
+            ?: found.firstOrNull { normalize(it.first).startsWith(target) }
+            ?: found.firstOrNull { normalize(it.first).split(" ").any { w -> w == target } }
+            ?: found.firstOrNull { normalize(it.first).contains(target) }
+            ?: throw IllegalStateException("Je ne trouve pas « $query » dans tes contacts.")
+        return best
+    }
+
+    private fun openApp(name: String): String {
+        val pm = ctx.packageManager
+        val apps = pm.queryIntentActivities(
+            Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0,
+        ).map { it.loadLabel(pm).toString() to it.activityInfo.packageName }
+        val target = normalize(name)
+        val match = apps.firstOrNull { normalize(it.first) == target }
+            ?: apps.firstOrNull { normalize(it.first).startsWith(target) }
+            ?: apps.firstOrNull { normalize(it.first).contains(target) }
+            ?: return "Je ne trouve pas d'application « $name » sur ce téléphone."
+        val intent = pm.getLaunchIntentForPackage(match.second) ?: return "Impossible d'ouvrir ${match.first}."
+        launch(intent)
+        return "${match.first} ouvert."
+    }
+
+    private fun openSettings(section: String): String {
+        val action = when (section) {
+            "wifi" -> if (Build.VERSION.SDK_INT >= 29) Settings.Panel.ACTION_WIFI else Settings.ACTION_WIFI_SETTINGS
+            "internet" -> if (Build.VERSION.SDK_INT >= 29) Settings.Panel.ACTION_INTERNET_CONNECTIVITY else Settings.ACTION_WIRELESS_SETTINGS
+            "volume" -> if (Build.VERSION.SDK_INT >= 29) Settings.Panel.ACTION_VOLUME else Settings.ACTION_SOUND_SETTINGS
+            "bluetooth" -> Settings.ACTION_BLUETOOTH_SETTINGS
+            "display" -> Settings.ACTION_DISPLAY_SETTINGS
+            "battery" -> Settings.ACTION_BATTERY_SAVER_SETTINGS
+            "location" -> Settings.ACTION_LOCATION_SOURCE_SETTINGS
+            else -> Settings.ACTION_SETTINGS
+        }
+        launch(Intent(action))
+        return "Réglages « $section » ouverts."
+    }
+
+    private fun navigate(destination: String, mode: String): String {
+        val d = Uri.encode(destination)
+        val intent = if (mode == "transit") {
+            Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/maps/dir/?api=1&destination=$d&travelmode=transit"))
+        } else {
+            val m = mapOf("driving" to "d", "walking" to "w", "bicycling" to "b")[mode] ?: "d"
+            Intent(Intent.ACTION_VIEW, Uri.parse("google.navigation:q=$d&mode=$m"))
+                .setPackage("com.google.android.apps.maps")
+        }
+        try {
+            launch(intent)
+        } catch (e: ActivityNotFoundException) {
+            launch(Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=$d")))
+        }
+        return "Itinéraire vers $destination lancé."
+    }
+
+    private fun playMusic(query: String, app: String): String {
+        val intent = Intent(MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH)
+            .putExtra(SearchManager.QUERY, query)
+            .putExtra(MediaStore.EXTRA_MEDIA_FOCUS, "vnd.android.cursor.item/*")
+        when (app) {
+            "spotify" -> intent.setPackage("com.spotify.music")
+            "youtube_music" -> intent.setPackage("com.google.android.apps.youtube.music")
+        }
+        return try {
+            launch(intent); "Je lance « $query »."
+        } catch (e: ActivityNotFoundException) {
+            launch(Intent(Intent.ACTION_VIEW,
+                Uri.parse("https://music.youtube.com/search?q=" + Uri.encode(query))))
+            "J'ouvre la recherche « $query » dans YouTube Music."
+        }
+    }
+
+    private fun askPc(path: String, body: JSONObject): String {
+        if (prefs.pcUrl.isBlank()) return "L'adresse du PC n'est pas configurée dans les réglages d'Atlas."
+        val conn = URL(prefs.pcUrl + path).openConnection() as HttpURLConnection
+        try {
+            conn.requestMethod = "POST"
+            conn.connectTimeout = 4000
+            conn.readTimeout = 120000
+            conn.doOutput = true
+            conn.setRequestProperty("Content-Type", "application/json")
+            conn.setRequestProperty("X-Atlas-Code", prefs.pcCode)
+            conn.outputStream.use { it.write(body.toString().toByteArray()) }
+            if (conn.responseCode == 401) return "Le PC refuse le code d'accès. Vérifie-le dans les réglages."
+            val json = JSONObject(conn.inputStream.bufferedReader().readText())
+            val sb = StringBuilder("Réponse du PC : ").append(json.optString("text"))
+            json.optJSONObject("confirm")?.let {
+                sb.append("\nLe PC demande confirmation pour : ").append(it.optString("description"))
+                    .append(" (confirm_id = ").append(it.optString("id"))
+                    .append("). Utilise pc_confirm si l'utilisateur est d'accord.")
+            }
+            return sb.toString()
+        } catch (e: java.io.IOException) {
+            return "Le PC ne répond pas (est-il allumé et sur le même Wi-Fi ?)."
+        } finally {
+            conn.disconnect()
+        }
+    }
+}
