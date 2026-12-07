@@ -11,6 +11,11 @@ class Prefs(context: Context) {
         get() = sp.getString("api_key", "")!!.trim()
         set(v) = sp.edit().putString("api_key", v.trim()).apply()
 
+    /** Clé Mistral (gratuite) : cerveau de secours quand Claude ne répond pas. */
+    var mistralKey: String
+        get() = sp.getString("mistral_key", "")!!.trim()
+        set(v) = sp.edit().putString("mistral_key", v.trim()).apply()
+
     var userName: String
         get() = sp.getString("user_name", "")!!.trim()
         set(v) = sp.edit().putString("user_name", v.trim()).apply()

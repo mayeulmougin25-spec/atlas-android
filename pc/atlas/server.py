@@ -292,6 +292,9 @@ def status(u: dict = Depends(user)):
         "engine": b.choose_engine(),
         "claude_model": config.CLAUDE_MODEL,
         "local_model": config.OLLAMA_MODEL,
+        "mistral_model": config.MISTRAL_MODEL,
+        "mistral_ready": bool(config.MISTRAL_API_KEY),
+        "chain": b.chain(),
         "claude_ready": config.has_claude_credentials(),
         "conversation_id": b.conv["id"],
         "role": u["role"],
@@ -311,10 +314,29 @@ def confirm(body: ConfirmIn, u: dict = Depends(user)):
     return brain_for(u).confirm(body.id, body.approved)
 
 
+class MistralKeyIn(BaseModel):
+    key: str
+
+
+@app.post("/api/mistral-key")
+def set_mistral_key(body: MistralKeyIn, u: dict = Depends(admin)):
+    """Enregistre la clé Mistral dans .env (sans avoir à ouvrir le fichier)."""
+    key = body.key.strip()
+    if key and (len(key) < 20 or any(c.isspace() for c in key)):
+        raise HTTPException(400, "Cette clé ne ressemble pas à une clé Mistral.")
+    env = config.ROOT / ".env"
+    lines = env.read_text(encoding="utf-8").splitlines() if env.exists() else []
+    lines = [l for l in lines if not l.strip().startswith("MISTRAL_API_KEY=")]
+    lines.append(f"MISTRAL_API_KEY={key}")
+    env.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    config.MISTRAL_API_KEY = key
+    return {"ok": True, "mistral_ready": bool(key)}
+
+
 @app.post("/api/engine")
 def set_engine(body: EngineIn, u: dict = Depends(user)):
-    if body.engine not in ("auto", "claude", "local"):
-        raise HTTPException(400, "Choix possibles : auto, claude, local")
+    if body.engine not in ("auto", "claude", "mistral", "local"):
+        raise HTTPException(400, "Choix possibles : auto, claude, mistral, local")
     b = brain_for(u)
     with Brain.lock:
         b.forced_engine = None if body.engine == "auto" else body.engine

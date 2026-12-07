@@ -450,6 +450,16 @@ class PhoneTools(private val ctx: Context, private val prefs: Prefs) {
         }
     }
 
+    /** Secours : pose la question à Atlas sur le PC (qui a ses propres cerveaux, dont Ollama).
+     *  Renvoie null si le PC n'a pas pu répondre. */
+    fun askPcAsBackup(text: String): String? {
+        if (prefs.pcUrl.isBlank()) return null
+        val r = askPc("/api/chat", JSONObject().put("text", text))
+        val marker = "Réponse du PC : "
+        if (!r.contains(marker)) return null
+        return r.substringAfter(marker).trim().ifEmpty { null }
+    }
+
     /** Envoie une demande au PC ; si Atlas y est éteint, on l'allume d'abord. */
     private fun askPc(path: String, body: JSONObject): String {
         val first = askPcOnce(path, body)

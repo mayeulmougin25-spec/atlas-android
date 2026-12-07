@@ -34,6 +34,7 @@ import com.atlas.assistant.MainActivity.Companion.TEXT
 class SettingsActivity : Activity() {
     private val prefs get() = AtlasSession.prefs
     private lateinit var apiKey: EditText
+    private lateinit var mistralKey: EditText
     private lateinit var name: EditText
     private lateinit var pcUrl: EditText
     private lateinit var pcCode: EditText
@@ -64,6 +65,9 @@ class SettingsActivity : Activity() {
         section("1. Cerveau (Claude)")
         note("Crée une clé sur platform.claude.com, rubrique API Keys, puis colle-la ici.")
         apiKey = field("Clé API Claude (sk-ant-…)", prefs.apiKey, secret = true)
+        note("Secours gratuit (facultatif) : si Claude ne répond pas, Atlas demande à Mistral, puis à Atlas sur ton PC. " +
+            "Crée une clé gratuite sur console.mistral.ai, rubrique API Keys.")
+        mistralKey = field("Clé API Mistral (facultatif)", prefs.mistralKey, secret = true)
         name = field("Ton prénom", prefs.userName)
 
         section("2. Autorisations")
@@ -125,6 +129,7 @@ class SettingsActivity : Activity() {
 
     private fun save() {
         prefs.apiKey = apiKey.text.toString()
+        prefs.mistralKey = mistralKey.text.toString()
         prefs.userName = name.text.toString()
         var url = pcUrl.text.toString().trim()
         if (url.isNotEmpty() && !url.startsWith("http")) url = "http://$url"

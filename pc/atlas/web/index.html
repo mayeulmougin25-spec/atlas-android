@@ -270,6 +270,7 @@
         <select id="engine" title="Cerveau utilisé">
           <option value="auto">Atlas · Auto</option>
           <option value="claude">Atlas · Claude</option>
+          <option value="mistral">Atlas · Mistral</option>
           <option value="local">Atlas · Local</option>
         </select>
         <span class="badge" id="engine-badge">…</span>
@@ -421,6 +422,12 @@ function renderMenu() {
     m.appendChild(menuItem("@crown@Je suis le créateur", async () => { await api("/api/logout", {}); setSession(""); showLogin(); m.classList.remove("open"); }));
   }
   if (ME.role === "admin") {
+    m.appendChild(menuItem("@key@Clé Mistral (cerveau de secours gratuit)", async () => {
+      const k = prompt("Colle ta clé API Mistral (console.mistral.ai > API Keys).\nLaisse vide pour la retirer.");
+      if (k === null) return;
+      try { await api("/api/mistral-key", { key: k }); alert(k.trim() ? "Clé Mistral enregistrée." : "Clé Mistral retirée."); refreshStatus(); }
+      catch (e) { alert(e.message); }
+    }));
     m.appendChild(menuItem("@refresh@Rechercher une mise à jour", async () => {
       try {
         const v = await api("/api/version");
@@ -565,7 +572,7 @@ function addMessage(who, text, extra = {}) {
   if (extra.actions?.length) {
     b.insertAdjacentHTML("beforeend", `<div class="meta">${ic("tool")} ${extra.actions.map(a => `<code title="${esc(a)}">${esc(a.length > 70 ? a.slice(0, 67) + "…" : a)}</code>`).join(" · ")}</div>`);
   }
-  if (extra.notice) b.insertAdjacentHTML("beforeend", `<div class="meta">ℹ ${esc(extra.notice)}</div>`);
+  if (extra.notice) b.insertAdjacentHTML("beforeend", `<div class="meta">${esc(extra.notice)}</div>`);
   if (extra.confirm) b.appendChild(confirmBox(extra.confirm));
   row.appendChild(b);
   if (extra.files?.length) row.appendChild(outputs(extra.files));
@@ -833,7 +840,9 @@ $("wake-btn").onclick = toggleWake;
 async function refreshStatus() {
   const s = await api("/api/status");
   $("engine").value = s.mode;
-  $("engine-badge").textContent = s.engine === "claude" ? `Claude · ${s.claude_model}` : `Local · ${s.local_model}`;
+  const names = { claude: `Claude · ${s.claude_model}`, mistral: `Mistral · ${s.mistral_model}`, local: `Local · ${s.local_model}` };
+  $("engine-badge").textContent = names[s.engine] || s.engine;
+  $("engine-badge").title = s.mode === "auto" ? "Ordre de secours : " + (s.chain || []).map(e => names[e]).join(" → ") : "";
 }
 $("engine").onchange = async (e) => { await api("/api/engine", { engine: e.target.value }); refreshStatus(); };
 

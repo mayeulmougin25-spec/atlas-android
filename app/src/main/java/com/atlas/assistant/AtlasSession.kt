@@ -177,14 +177,52 @@ object AtlasSession {
         persist()
         turnImages.clear()
         worker.execute {
-            val reply = try {
-                brain.ask(t, files.map { Attachments.toAttachment(it) })
+            val attachments = runCatching { files.map { Attachments.toAttachment(it) } }.getOrDefault(emptyList())
+            var reply = try {
+                brain.ask(t, attachments)
             } catch (e: Throwable) {
                 Reply("Oups, une erreur inattendue : ${e.javaClass.simpleName}", error = true)
             }
+            if (reply.error && reply.confirmId == null) reply = backup(t, attachments, reply)
             main.post { handleReply(reply) }
         }
         return true
+    }
+
+    /**
+     * Claude n'a pas répondu (plus de crédit, panne, pas de clé...) : on essaie les cerveaux
+     * de secours gratuits, dans l'ordre : Mistral, puis Atlas sur le PC (qui a Ollama).
+     */
+    private fun backup(text: String, attachments: List<atlas.core.Attachment>, failed: Reply): Reply {
+        val problems = mutableListOf<String>()
+        val turns = entries.filter { !it.error && it.confirmId == null }.map { it.fromUser to it.text }
+        if (prefs.mistralKey.isNotBlank()) {
+            try {
+                val answer = MistralFallback.ask(prefs.mistralKey, systemPrompt(), turns, attachments)
+                syncBrain(answer)
+                return Reply(answer, listOf("Réponse de Mistral (Claude indisponible)"))
+            } catch (e: MistralFallback.Failure) {
+                problems += "Mistral : ${e.message}"
+            } catch (e: Exception) {
+                problems += "Mistral : ${e.javaClass.simpleName}"
+            }
+        }
+        if (prefs.pcUrl.isNotBlank()) {
+            val answer = runCatching { phoneTools.askPcAsBackup(text) }.getOrNull()
+            if (answer != null) {
+                syncBrain(answer)
+                return Reply(answer, listOf("Réponse d'Atlas sur le PC (Claude indisponible)"))
+            }
+            problems += "PC : pas de réponse"
+        }
+        if (problems.isEmpty()) return failed
+        return failed.copy(text = failed.text + "\n\nSecours essayés : " + problems.joinToString(" ; "))
+    }
+
+    /** Claude retrouvera la réponse du secours dans la conversation quand il reviendra. */
+    private fun syncBrain(answer: String) {
+        val turns = entries.filter { !it.error && it.confirmId == null }.map { it.fromUser to it.text } + (false to answer)
+        runCatching { brain.restore(turns) }
     }
 
     fun confirm(entry: Entry, approved: Boolean) {
