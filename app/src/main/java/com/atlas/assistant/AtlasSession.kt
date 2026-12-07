@@ -32,6 +32,8 @@ data class Entry(
     var answered: Boolean = false,
     /** Images à afficher (adresse dans la Galerie ou fichier). */
     val images: List<String> = emptyList(),
+    /** Message venu du PC, gardé tel quel pour le lui renvoyer sans rien perdre. */
+    val extra: String? = null,
 )
 
 enum class State(val label: String) {
@@ -55,6 +57,12 @@ object AtlasSession {
         private set
     private val turnImages = java.util.Collections.synchronizedList(mutableListOf<String>())
     private val io = Executors.newSingleThreadExecutor()
+    private val syncer = Executors.newSingleThreadExecutor()
+    private lateinit var sync: Sync
+    @Volatile private var syncQueued = false
+    /** Augmente à chaque fois que la synchro avec le PC a changé quelque chose. */
+    @Volatile var syncVersion = 0
+        private set
 
     /** Rapport complet du dernier plantage (copié par un appui long). */
     var crashReport: String? = null
@@ -92,6 +100,8 @@ object AtlasSession {
         val last = runCatching { history.list().firstOrNull() }.getOrNull()
         if (last != null && System.currentTimeMillis() - last.updated < 6 * 3600_000L) open(last.id)
         else currentId = history.newId()
+        sync = Sync(prefs, history, phoneTools)
+        syncNow()
         CrashLog.take(app)?.let { report ->
             crashReport = report
             val firstLines = report.lines().filter { it.isNotBlank() }.take(4).joinToString("\n")
@@ -153,7 +163,34 @@ object AtlasSession {
 
     fun deleteConversation(id: String) {
         history.delete(id)
+        prefs.deletedIds = prefs.deletedIds + (id to System.currentTimeMillis())   // le PC la supprimera aussi
         if (id == currentId) reset()
+        syncNow()
+    }
+
+    /** Synchronise l'historique et la mémoire avec le PC (en arrière-plan, sans bloquer). */
+    fun syncNow() {
+        if (!::sync.isInitialized || syncQueued) return
+        syncQueued = true
+        syncer.execute {
+            syncQueued = false
+            runCatching { io.submit {}.get() }          // on attend que la conversation soit enregistrée
+            val r = runCatching { sync.run() }.getOrNull() ?: return@execute
+            if (r.any) main.post { applySync(r) }
+        }
+    }
+
+    private fun applySync(r: Sync.Result) {
+        syncVersion++
+        if (state == State.IDLE) {
+            if (currentId in r.deleted) { reset(); return }
+            if (currentId in r.changed) {
+                val loaded = history.load(currentId)
+                entries.clear(); entries += loaded
+                runCatching { brain.restore(loaded.filter { !it.error }.map { it.fromUser to it.text }) }
+            }
+        }
+        notifyUi()
     }
 
     private fun setState(s: State) {
@@ -369,6 +406,7 @@ object AtlasSession {
         entries += Entry(fromUser = false, text = r.text, actions = r.actions, confirmId = r.confirmId,
             error = r.error, images = images)
         persist()
+        syncNow()
         if (!voiceMode) { setState(State.IDLE); return }
 
         when {

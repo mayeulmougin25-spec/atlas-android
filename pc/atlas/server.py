@@ -6,6 +6,7 @@ Chaque appareil connecté reçoit un jeton de session (en-tête X-Atlas-Session)
 """
 
 import html
+import json
 import os
 import secrets
 import threading
@@ -378,10 +379,73 @@ def set_engine(body: EngineIn, u: dict = Depends(user)):
     return status(u)
 
 
+# --- Synchronisation avec le téléphone (même compte = même historique et même mémoire) ---
+class SyncConvIn(BaseModel):
+    id: str
+    title: str = ""
+    updated: float
+    messages: list[dict] = []
+
+
+class SyncMemoryIn(BaseModel):
+    facts: list[str]
+    updated: float
+
+
+@app.get("/api/sync/state")
+def sync_state(u: dict = Depends(user)):
+    return {"items": history.list_all(u["user"]), "deleted": history.deleted()}
+
+
+@app.get("/api/sync/conversation/{conv_id}")
+def sync_get(conv_id: str, u: dict = Depends(user)):
+    conv = history.load(conv_id)
+    if conv is None or conv.get("owner", "admin") != u["user"]:
+        raise HTTPException(404, "Conversation introuvable")
+    return conv
+
+
+@app.put("/api/sync/conversation")
+def sync_put(body: SyncConvIn, u: dict = Depends(user)):
+    if not body.id or not all(c.isalnum() or c == "-" for c in body.id):
+        raise HTTPException(400, "Identifiant invalide")
+    old = history.load(body.id)
+    if old and old.get("owner", "admin") != u["user"]:
+        raise HTTPException(403, "Conversation d'un autre compte")
+    if old and old.get("updated", 0) >= body.updated:
+        return {"ok": True, "kept": "pc"}
+    conv = {"id": body.id, "title": body.title or history.make_title(
+                next((m.get("text", "") for m in body.messages if m.get("role") == "user"), "")),
+            "created": (old or {}).get("created", body.updated), "owner": u["user"],
+            "updated": body.updated, "messages": body.messages}
+    if not history.store(conv):
+        return {"ok": True, "kept": "deleted"}
+    # Si cette conversation est ouverte sur le PC, il la recharge
+    with Brain.lock:
+        for b in brains.values():
+            if b.user == u["user"] and b.conv["id"] == body.id:
+                b.load_conversation(body.id)
+    return {"ok": True}
+
+
+@app.post("/api/sync/memory")
+def sync_memory(body: SyncMemoryIn, u: dict = Depends(admin)):
+    """Mémoire d'Atlas : la version la plus récente gagne (téléphone ou PC)."""
+    from .tools import MEMORY_FILE, load_memory
+    pc_updated = MEMORY_FILE.stat().st_mtime if MEMORY_FILE.exists() else 0
+    if body.updated > pc_updated + 1:
+        facts = [f.strip() for f in body.facts if f.strip()][:500]
+        MEMORY_FILE.write_text(json.dumps(facts, ensure_ascii=False, indent=2), encoding="utf-8")
+        os.utime(MEMORY_FILE, (body.updated, body.updated))
+    return {"facts": load_memory(), "updated": MEMORY_FILE.stat().st_mtime if MEMORY_FILE.exists() else 0}
+
+
 # --- Historique (chacun ne voit que ses conversations) ------------------------
 @app.get("/api/conversations")
 def conversations(u: dict = Depends(user)):
-    return {"current": brain_for(u).conv["id"], "items": history.list_all(u["user"])}
+    b = brain_for(u)
+    return {"current": b.conv["id"], "current_updated": b.conv.get("updated", 0),
+            "items": history.list_all(u["user"])}
 
 
 @app.post("/api/conversations/new")

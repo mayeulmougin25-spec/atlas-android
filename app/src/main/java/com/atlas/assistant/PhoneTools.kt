@@ -341,6 +341,9 @@ class PhoneTools(private val ctx: Context, private val prefs: Prefs) {
     }
 
     /** Liaison avec le PC : le code à 6 chiffres est échangé contre un jeton administrateur. */
+    /** Jeton de liaison avec le PC (appel réseau possible) ; null si le téléphone n'est pas lié. */
+    fun pcSessionOrNull(): String? = runCatching { pcSession() }.getOrNull()
+
     private fun pcSession(): String? {
         if (prefs.pcSession.isNotBlank()) return prefs.pcSession
         if (!Regex("\\d{6}").matches(prefs.pcCode)) return null

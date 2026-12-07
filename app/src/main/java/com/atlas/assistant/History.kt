@@ -18,17 +18,18 @@ class History(context: Context) {
     private fun file(id: String) = File(dir, "${id.filter { it.isLetterOrDigit() || it == '-' }}.json")
 
     @Synchronized
-    fun save(id: String, entries: List<Entry>) {
+    fun save(id: String, entries: List<Entry>, updated: Long = System.currentTimeMillis(), title: String? = null) {
         val real = entries.filter { it.text.isNotBlank() || it.images.isNotEmpty() }
         if (real.none { it.fromUser }) return            // rien à garder
-        val title = real.first { it.fromUser }.text.take(60)
+        val title = title?.takeIf { it.isNotBlank() } ?: real.first { it.fromUser }.text.take(60)
         val arr = JSONArray()
         real.forEach { e ->
             arr.put(JSONObject()
                 .put("u", e.fromUser).put("t", e.text).put("e", e.error)
-                .put("a", JSONArray(e.actions)).put("i", JSONArray(e.images)))
+                .put("a", JSONArray(e.actions)).put("i", JSONArray(e.images))
+                .apply { e.extra?.let { put("x", it) } })
         }
-        val json = JSONObject().put("title", title).put("updated", System.currentTimeMillis()).put("entries", arr)
+        val json = JSONObject().put("title", title).put("updated", updated).put("entries", arr)
         val f = file(id)
         val tmp = File(dir, f.name + ".tmp")
         tmp.writeText(json.toString())
@@ -44,7 +45,7 @@ class History(context: Context) {
             Entry(
                 fromUser = o.optBoolean("u"), text = o.optString("t"), error = o.optBoolean("e"),
                 actions = o.optJSONArray("a").strings(), images = o.optJSONArray("i").strings(),
-                answered = true,
+                answered = true, extra = o.optString("x").ifEmpty { null },
             )
         }
     }
@@ -59,6 +60,10 @@ class History(context: Context) {
             }.getOrNull()
         }
         .sortedByDescending { it.updated }
+
+    fun exists(id: String) = file(id).exists()
+
+    fun title(id: String): String = runCatching { JSONObject(file(id).readText()).optString("title") }.getOrDefault("")
 
     @Synchronized
     fun delete(id: String) {

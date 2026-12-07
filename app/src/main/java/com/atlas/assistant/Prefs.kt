@@ -81,5 +81,20 @@ class Prefs(context: Context) {
             val arr = JSONArray(sp.getString("memory", "[]"))
             return List(arr.length()) { arr.getString(it) }
         }
-        set(v) = sp.edit().putString("memory", JSONArray(v).toString()).apply()
+        set(v) = sp.edit().putString("memory", JSONArray(v).toString())
+            .putLong("memory_updated", System.currentTimeMillis()).apply()
+
+    /** Date de la dernière modification de la mémoire (pour la synchronisation avec le PC). */
+    val memoryUpdated: Long get() = sp.getLong("memory_updated", 0)
+
+    fun setMemoryFromPc(facts: List<String>, updated: Long) =
+        sp.edit().putString("memory", JSONArray(facts).toString()).putLong("memory_updated", updated).apply()
+
+    /** Conversations supprimées sur le téléphone, pas encore signalées au PC (id -> date). */
+    var deletedIds: Map<String, Long>
+        get() = runCatching {
+            val o = org.json.JSONObject(sp.getString("deleted_ids", "{}")!!)
+            o.keys().asSequence().associateWith { o.getLong(it) }
+        }.getOrDefault(emptyMap())
+        set(v) = sp.edit().putString("deleted_ids", org.json.JSONObject(v as Map<*, *>).toString()).apply()
 }

@@ -63,6 +63,7 @@ class MainActivity : Activity() {
     private lateinit var drawerList: LinearLayout
     private lateinit var scrim: View
     private var drawerOpen = false
+    private var shownSync = -1
     /** Photos et fichiers prêts à partir avec le prochain message. */
     private val pending = mutableListOf<Picked>()
     private var cameraUri: Uri? = null
@@ -117,6 +118,7 @@ class MainActivity : Activity() {
         render()
         if (AtlasSession.prefs.wakeWordEnabled && hasMic()) WakeWordService.start(this)
         AppUpdater.checkQuietly(this)
+        AtlasSession.syncNow()
     }
 
     override fun onPause() {
@@ -370,6 +372,8 @@ class MainActivity : Activity() {
         if (open == drawerOpen) return
         drawerOpen = open
         if (open) {
+            AtlasSession.syncNow()
+            shownSync = AtlasSession.syncVersion
             buildDrawer(); fillDrawerList()
             (getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager)
                 .hideSoftInputFromWindow(input.windowToken, 0)
@@ -518,6 +522,7 @@ class MainActivity : Activity() {
     }
 
     private fun render() {
+        if (drawerOpen && shownSync != AtlasSession.syncVersion) { shownSync = AtlasSession.syncVersion; fillDrawerList() }
         val s = AtlasSession.state
         stateView.text = if (s == State.LISTENING && AtlasSession.partialText.isNotBlank())
             "« ${AtlasSession.partialText} »" else s.label
@@ -526,7 +531,7 @@ class MainActivity : Activity() {
         mic.imageTintList = android.content.res.ColorStateList.valueOf(if (s == State.LISTENING) BG else TEXT)
 
         // On ne reconstruit la conversation que si elle a changé (pas à chaque mot entendu)
-        val key = AtlasSession.currentId + "|" + AtlasSession.entries.size + "|" +
+        val key = AtlasSession.currentId + "|" + AtlasSession.syncVersion + "|" + AtlasSession.entries.size + "|" +
             AtlasSession.entries.count { it.answered }
         if (key == renderedKey) return
         renderedKey = key

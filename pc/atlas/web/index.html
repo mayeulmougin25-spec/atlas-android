@@ -574,6 +574,7 @@ function addMessage(who, text, extra = {}) {
   if (extra.actions?.length) {
     b.insertAdjacentHTML("beforeend", `<div class="meta">${ic("tool")} ${extra.actions.map(a => `<code title="${esc(a)}">${esc(a.length > 70 ? a.slice(0, 67) + "…" : a)}</code>`).join(" · ")}</div>`);
   }
+  if (extra.phone_images) b.insertAdjacentHTML("beforeend", `<div class="meta">${ic("phone")} ${extra.phone_images > 1 ? extra.phone_images + " photos envoyées" : "Photo envoyée"} depuis le téléphone</div>`);
   if (extra.notice) b.insertAdjacentHTML("beforeend", `<div class="meta">${esc(extra.notice)}</div>`);
   if (extra.confirm) b.appendChild(confirmBox(extra.confirm));
   row.appendChild(b);
@@ -697,6 +698,7 @@ async function handleReply(call, viaVoice) {
   try {
     const r = await call();
     addMessage("atlas", r.text, r);
+    shownUpdated = Date.now() / 1000 + 2;
     refreshStatus(); loadConversations();
     if (viaVoice || (voiceOn && r.text.length < 400)) speak(r.text);
   } catch (e) {
@@ -742,7 +744,9 @@ async function loadConversations() {
     list.appendChild(el);
   }
 }
+let shownId = "", shownUpdated = 0, lastListSig = "";
 function showConversation(conv) {
+  shownId = conv.id || ""; shownUpdated = conv.updated || Date.now() / 1000;
   log.innerHTML = "";
   for (const m of conv.messages) addMessage(m.role === "user" ? "user" : "atlas", m.text, m);
   updateCompact();
@@ -879,6 +883,18 @@ async function pollEvents() {
   } catch {}
 }
 
+// Synchronisation avec le téléphone : la liste et la conversation ouverte se mettent à jour
+async function pollSync() {
+  if (busy || document.hidden) return;
+  try {
+    const { current, current_updated, items } = await api("/api/conversations");
+    const sig = JSON.stringify(items.map(i => [i.id, i.updated]));
+    if (sig !== lastListSig) { lastListSig = sig; loadConversations(); }
+    if (current === shownId && current_updated > shownUpdated + 1 && !busy)
+      showConversation(await api("/api/conversations/current"));
+  } catch {}
+}
+
 let started = false;
 async function start() {
   try {
@@ -903,6 +919,7 @@ async function start() {
       lastEvent = old.reduce((m, e) => Math.max(m, e.id), 0);
     }
     if (ME.role === "admin") setInterval(pollEvents, 4000);
+    setInterval(pollSync, 15000);
   } catch (e) { if (e.message !== "401") showLogin("Impossible de joindre Atlas : " + e.message); }
 }
 
