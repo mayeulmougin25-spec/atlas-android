@@ -139,6 +139,7 @@ object AtlasSession {
             append("Pour un appel ou un SMS, appelle directement l'outil : l'application demande elle-même la confirmation à l'utilisateur. ")
             append("Une fois l'action faite, confirme-la en une phrase. Pour l'actualité, la météo ou une info récente, utilise la recherche web.\n")
             append(pc).append("\n")
+            append(prefs.profileBlock().trimStart('\n')).append("\n")
             append("Mémorise avec remember les informations durables importantes (prénom, proches, préférences).\n")
             append("Date et heure : $now.")
             if (memory.isNotEmpty()) append("\n\nCe que tu sais sur l'utilisateur :\n- ").append(memory.joinToString("\n- "))

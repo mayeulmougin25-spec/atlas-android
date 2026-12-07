@@ -84,6 +84,12 @@ class Sync(private val prefs: Prefs, private val history: History, private val t
                 memoryChanged = true
             }
         }
+        // 6) Fiche « À propos de moi » : la plus récente gagne
+        request("POST", "/api/sync/profile", session, JSONObject()
+            .put("text", prefs.profile).put("updated", prefs.profileUpdated / 1000.0))?.let { r ->
+            val pcUpdated = (r.optDouble("updated", 0.0) * 1000).toLong()
+            if (pcUpdated > prefs.profileUpdated + 1000) prefs.setProfileFromPc(r.optString("text", ""), pcUpdated)
+        }
         return Result(changed, deleted, memoryChanged)
     }
 

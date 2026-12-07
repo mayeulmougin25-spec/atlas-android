@@ -458,6 +458,11 @@ class SyncConvIn(BaseModel):
     messages: list[dict] = []
 
 
+class ProfileIn(BaseModel):
+    text: str
+    updated: float = 0
+
+
 class SyncMemoryIn(BaseModel):
     facts: list[str]
     updated: float
@@ -511,6 +516,29 @@ def sync_memory(body: SyncMemoryIn, u: dict = Depends(admin)):
         MEMORY_FILE.write_text(json.dumps(facts, ensure_ascii=False, indent=2), encoding="utf-8")
         os.utime(MEMORY_FILE, (body.updated, body.updated))
     return {"facts": load_memory(), "updated": MEMORY_FILE.stat().st_mtime if MEMORY_FILE.exists() else 0}
+
+
+# --- Fiche profil « À propos de moi » (une par utilisateur) -------------------
+@app.get("/api/profile")
+def get_profile(u: dict = Depends(user)):
+    from . import profile
+    return profile.get(u["user"])
+
+
+@app.put("/api/profile")
+def put_profile(body: ProfileIn, u: dict = Depends(user)):
+    from . import profile
+    return profile.set(u["user"], body.text)
+
+
+@app.post("/api/sync/profile")
+def sync_profile(body: ProfileIn, u: dict = Depends(user)):
+    """Synchro téléphone ↔ PC : la version la plus récente gagne."""
+    from . import profile
+    cur = profile.get(u["user"])
+    if body.updated > cur["updated"] + 1:
+        cur = profile.set(u["user"], body.text, body.updated)
+    return cur
 
 
 # --- Historique (chacun ne voit que ses conversations) ------------------------

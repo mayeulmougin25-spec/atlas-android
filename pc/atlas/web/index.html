@@ -150,6 +150,7 @@
   .pform input, .pform textarea, .pside textarea { width: 100%; background: #07101c; border: 1px solid #1e3350; border-radius: 10px; color: var(--text); padding: 10px 12px; font: inherit; font-size: 14px; resize: vertical; }
   .pform input:focus, .pform textarea:focus, .pside textarea:focus { outline: none; border-color: var(--cyan); }
   .pform .row { display: flex; gap: 8px; justify-content: flex-end; }
+  #pr-state { margin-right: auto; align-self: center; color: var(--cyan); }
   .pcols { display: grid; grid-template-columns: 1fr 320px; gap: 18px; align-items: start; }
   @media (max-width: 900px) { .pcols { grid-template-columns: 1fr; } }
   .pside { border: 1px solid #1a2c45; background: rgba(14,25,42,.75); border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
@@ -478,6 +479,7 @@ function renderMenu() {
   else if (ME.role === "admin") who.innerHTML = `<b>Mode installation</b>Aucun créateur enregistré : connecte ton compte Google sur le PC.`;
   else who.innerHTML = `<b>Invité</b>${ME.creator ? "Atlas appartient à " + esc(ME.creator) + "." : ""} Tu peux discuter et créer des images ou documents.`;
   m.appendChild(who);
+  m.appendChild(menuItem("@user@À propos de moi (ce qu'Atlas sait de moi)", showProfile));
   if (ME.role === "admin") {
     if (ME.google.connected && ME.owner) {
       m.appendChild(menuItem("@ok@Google connecté (Gmail, Agenda, Drive)", () => {}, true));
@@ -956,6 +958,25 @@ async function showProjects(kind) {
     card.onclick = () => showProject(p.id);
     grid.appendChild(card);
   }
+}
+const PROFILE_PH = "Ex : Je m'appelle Léa Martin, je suis ébéniste en Suisse. J'aime… Je travaille sur… Parle-moi de façon… " +
+  "\n\nÉcris tout ce que tu veux qu'Atlas sache de toi : métier, passions, projets, famille, habitudes, façon dont il doit te parler…";
+async function showProfile() {
+  if (busy) return;
+  $("me-menu").classList.remove("open");
+  openPane({ type: "list", kind: "profile" });
+  const p = await api("/api/profile");
+  $("pane").innerHTML = `<div class="pane-in"><div class="pane-head"><h2>${ic("user")} À propos de moi</h2></div>
+    <p class="pane-sub">Tout ce que tu écris ici, Atlas le garde en tête en priorité, dans chaque conversation, sur le PC comme sur le téléphone.</p>
+    <div class="pform"><textarea id="pr-text" rows="14" maxlength="8000"></textarea>
+    <div class="row"><small id="pr-state"></small><button class="pbtn" id="pr-cancel">Fermer</button><button class="pbtn primary" id="pr-ok">Enregistrer</button></div></div></div>`;
+  const t = $("pr-text"); t.placeholder = PROFILE_PH; t.value = p.text || ""; t.focus();
+  t.oninput = () => $("pr-state").textContent = "";
+  $("pr-cancel").onclick = closePane;
+  $("pr-ok").onclick = async () => {
+    try { await api("/api/profile", { text: t.value }, "PUT"); $("pr-state").textContent = "Enregistré ✓"; }
+    catch (e) { $("pr-state").textContent = "Erreur : " + e.message; }
+  };
 }
 function newProjectForm(kind) {
   const t = KIND_TEXT[kind];

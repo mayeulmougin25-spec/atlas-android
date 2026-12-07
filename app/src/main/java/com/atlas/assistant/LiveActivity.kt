@@ -117,7 +117,7 @@ class LiveActivity : Activity() {
             "Ta réponse sera lue à voix haute : réponds en français, comme à l'oral, en 1 à 3 phrases courtes et naturelles. " +
             "Pas de listes, pas de markdown, pas d'émojis. Ne décris pas toute l'image si on ne te le demande pas : " +
             "réponds à ce qu'il dit, en t'appuyant sur ce que tu vois. Si l'image est floue ou trop sombre, dis-le simplement. " +
-            "Nous sommes le $now.$memory"
+            "Nous sommes le $now.${prefs.profileBlock()}$memory"
     }
 
     // ===================================================================== //

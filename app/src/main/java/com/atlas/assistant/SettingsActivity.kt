@@ -36,6 +36,7 @@ class SettingsActivity : Activity() {
     private lateinit var apiKey: EditText
     private lateinit var mistralKey: EditText
     private lateinit var name: EditText
+    private lateinit var profile: EditText
     private lateinit var pcUrl: EditText
     private lateinit var pcCode: EditText
     private lateinit var wake: Switch
@@ -62,6 +63,15 @@ class SettingsActivity : Activity() {
         })
         title("Réglages d'Atlas")
 
+        section("À propos de moi")
+        note("Écris ici tout ce que tu veux qu'Atlas sache de toi : nom, métier, passions, projets, proches, " +
+            "façon dont il doit te parler… Atlas le garde en tête en priorité, et c'est synchronisé avec le PC.")
+        profile = field("Ex : Je m'appelle Léa Martin, je suis ébéniste en Suisse…", prefs.profile).apply {
+            isSingleLine = false; minLines = 5; maxLines = 14; gravity = android.view.Gravity.TOP
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            filters = arrayOf(android.text.InputFilter.LengthFilter(8000))
+        }
+
         section("1. Cerveau (Claude)")
         note("Crée une clé sur platform.claude.com, rubrique API Keys, puis colle-la ici.")
         apiKey = field("Clé API Claude (sk-ant-…)", prefs.apiKey, secret = true)
@@ -69,6 +79,7 @@ class SettingsActivity : Activity() {
             "La clé API Mistral ci-dessous est payante à l'usage : laisse-la vide pour rester gratuit.")
         mistralKey = field("Clé API Mistral (payante, facultatif)", prefs.mistralKey, secret = true)
         name = field("Ton prénom", prefs.userName)
+
 
         section("2. Autorisations")
         note("Micro, contacts, appels, SMS et notifications.")
@@ -143,6 +154,10 @@ class SettingsActivity : Activity() {
         prefs.apiKey = apiKey.text.toString()
         prefs.mistralKey = mistralKey.text.toString()
         prefs.userName = name.text.toString()
+        if (profile.text.toString().trim() != prefs.profile) {
+            prefs.profile = profile.text.toString()
+            AtlasSession.syncNow()
+        }
         var url = pcUrl.text.toString().trim()
         if (url.isNotEmpty() && !url.startsWith("http")) url = "http://$url"
         url = url.substringBefore("/#").substringBefore("#").trimEnd('/')

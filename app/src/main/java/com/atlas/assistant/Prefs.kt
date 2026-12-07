@@ -90,6 +90,22 @@ class Prefs(context: Context) {
     fun setMemoryFromPc(facts: List<String>, updated: Long) =
         sp.edit().putString("memory", JSONArray(facts).toString()).putLong("memory_updated", updated).apply()
 
+    /** Fiche « À propos de moi » : ce que l'utilisateur veut qu'Atlas sache de lui (prioritaire). */
+    var profile: String
+        get() = sp.getString("profile", "")!!
+        set(v) = sp.edit().putString("profile", v.trim()).putLong("profile_updated", System.currentTimeMillis()).apply()
+
+    val profileUpdated: Long get() = sp.getLong("profile_updated", 0)
+
+    fun setProfileFromPc(text: String, updated: Long) =
+        sp.edit().putString("profile", text).putLong("profile_updated", updated).apply()
+
+    /** Bloc à mettre dans le prompt système (vide si la fiche est vide). */
+    fun profileBlock(): String = profile.trim().takeIf { it.isNotEmpty() }?.let {
+        "\n\nFICHE PROFIL — écrite par l'utilisateur lui-même, à garder en tête en priorité " +
+            "(elle prime sur la mémoire si elles se contredisent) :\n\"\"\"\n$it\n\"\"\"\n"
+    }.orEmpty()
+
     /** Conversations supprimées sur le téléphone, pas encore signalées au PC (id -> date). */
     var deletedIds: Map<String, Long>
         get() = runCatching {

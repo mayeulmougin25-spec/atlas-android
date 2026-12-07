@@ -15,7 +15,7 @@ import time
 
 import anthropic
 
-from . import accounts, config, history
+from . import accounts, config, history, profile
 
 MAX_TURNS = 16          # tours gardés en mémoire pendant le Live (texte seul)
 SILENCE = "RIEN"
@@ -35,7 +35,7 @@ def capture_screen() -> str:
     return base64.b64encode(buf.getvalue()).decode()
 
 
-def _system_prompt() -> str:
+def _system_prompt(user: str = "admin") -> str:
     own = accounts.owner()
     name = (own.get("given_name") or own.get("name")) if own else (config.USER_NAME or "")
     who = name or "ton créateur"
@@ -49,7 +49,7 @@ def _system_prompt() -> str:
         "Réagis à ce qu'il dit en t'appuyant sur ce que tu vois ; ne décris pas tout l'écran sans raison. "
         "Dans un jeu, tu peux donner des conseils, réagir aux actions, encourager ou chambrer gentiment. "
         f"Nous sommes le {now}."
-    )
+    ) + profile.prompt_block(user, name or "lui")
 
 
 SPONTANEOUS = (
@@ -94,7 +94,7 @@ class LiveSession:
             try:
                 response = anthropic.Anthropic().beta.messages.create(
                     model=config.CLAUDE_MODEL, max_tokens=1024,
-                    system=_system_prompt(), messages=messages,
+                    system=_system_prompt(self.user), messages=messages,
                     output_config={"effort": "low"},
                 )
             except anthropic.APIStatusError as e:

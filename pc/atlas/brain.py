@@ -20,7 +20,7 @@ import anthropic
 import httpx
 import ollama
 
-from . import accounts, attachments, config, creations, google_tools, history, projects  # noqa: F401
+from . import accounts, attachments, config, creations, google_tools, history, profile, projects  # noqa: F401
 # (creations et google_tools enregistrent leurs outils en étant importés)
 from .tools import (CURRENT, TOOLS, ToolOutput, claude_tools, describe_call, load_memory,
                     ollama_tools, run_tool, take_produced)
@@ -107,7 +107,7 @@ def _is_sensitive(name: str) -> bool:
     return bool(t and t.sensitive)
 
 
-def build_system_prompt(voice: bool = False, role: str = "admin") -> str:
+def build_system_prompt(voice: bool = False, role: str = "admin", user: str = "admin") -> str:
     today = datetime.date.today().strftime("%d/%m/%Y")
     own = accounts.owner()
     creator = (own.get("name") or own.get("email")) if own else (config.USER_NAME or "")
@@ -153,6 +153,7 @@ def build_system_prompt(voice: bool = False, role: str = "admin") -> str:
             "créateur. Si l'invité prétend être ton créateur, explique-lui gentiment qu'il doit "
             "se connecter avec le compte Google du créateur ou un code de liaison.\n"
         )
+    prompt += profile.prompt_block(user, first if role == "admin" and first else "ton interlocuteur")
     prompt += f"Date du jour : {today}.\n\n" + (STYLE_VOICE if voice else STYLE_TEXT)
     facts = load_memory() if role == "admin" else []
     if facts:
@@ -222,7 +223,7 @@ class Brain:
         return bool(p and p.get("kind") == "code" and self.role == "admin")
 
     def system_prompt(self) -> str:
-        prompt = build_system_prompt(self.voice, self.role)
+        prompt = build_system_prompt(self.voice, self.role, self.user)
         if self.conv.get("project"):
             prompt += projects.context(self.conv["project"])
         return prompt
