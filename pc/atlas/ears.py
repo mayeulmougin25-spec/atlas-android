@@ -16,8 +16,46 @@ from pathlib import Path
 
 RATE = 16000
 BLOCK = 1600                       # 100 ms
-MODEL_NAME = os.getenv("ATLAS_WHISPER_MODEL", "small")
+MODEL_NAME = os.getenv("ATLAS_WHISPER_MODEL", "")   # forcé par .env (sinon : réglage de l'interface)
 DEVICE = os.getenv("ATLAS_WHISPER_DEVICE", "cpu")
+# Qualité de la reconnaissance : plus le modèle est gros, mieux il comprend, mais plus il est lent
+MODELS = {
+    "small": {"label": "Rapide", "size": "~460 Mo"},
+    "medium": {"label": "Précise", "size": "~1,5 Go"},
+    "large-v3-turbo": {"label": "Maximale", "size": "~1,6 Go"},
+}
+DEFAULT_MODEL = "small"
+_transcribe_lock = threading.Lock()
+
+
+def _settings_file():
+    from .config import DATA_DIR
+    return DATA_DIR / "oreilles.json"
+
+
+def model_name() -> str:
+    if MODEL_NAME:
+        return MODEL_NAME
+    try:
+        import json
+        m = json.loads(_settings_file().read_text(encoding="utf-8")).get("model")
+        return m if m in MODELS else DEFAULT_MODEL
+    except Exception:
+        return DEFAULT_MODEL
+
+
+def set_model(name: str):
+    """Change de modèle de voix (téléchargé la première fois) et le recharge."""
+    global _model
+    import json
+    if name not in MODELS:
+        raise ValueError("modèle inconnu")
+    _settings_file().write_text(json.dumps({"model": name}), encoding="utf-8")
+    if _model is not None or state["status"] in ("ready", "error"):
+        with _prepare_lock:
+            _model = None
+            state.update(status="absent", message="")
+        prepare()
 
 state = {"status": "absent", "message": "", "level": 0.0, "listening": False}
 _model = None
@@ -83,9 +121,14 @@ def _prepare():
                     lines = [l for l in (r.stderr or r.stdout).splitlines() if l.strip()]
                     raise RuntimeError(f"installation impossible avec Python {sys.version.split()[0]} ("
                                        + (lines[-1][:200] if lines else "pip") + ")")
-            state.update(status="loading", message="Je télécharge et charge le modèle de voix (la première fois, ~460 Mo)…")
+            name = model_name()
+            size = MODELS.get(name, {}).get("size", "")
+            state.update(status="loading", message=f"Je télécharge et charge le modèle de voix « {name} » "
+                                                   f"(la première fois, {size})…")
             from faster_whisper import WhisperModel
-            _model = WhisperModel(MODEL_NAME, device=DEVICE, compute_type="int8")
+            _model = WhisperModel(name, device=DEVICE, compute_type="int8",
+                                  cpu_threads=max(1, (os.cpu_count() or 2) - 1))
+            state["model"] = name
             state.update(status="ready", message="")
         except Exception as e:
             state.update(status="error", message=f"La reconnaissance vocale n'a pas pu démarrer : {e}. "
@@ -162,15 +205,27 @@ def step(rms: float, started: bool, silence: float, floor):
     return silence >= 0.9, True, silence, floor
 
 
-def transcribe(audio) -> str:
-    segments, _ = _model.transcribe(audio, language="fr", beam_size=1, vad_filter=_has_onnx(),
-                                    condition_on_previous_text=False)
-    text = " ".join(s.text.strip() for s in segments).strip()
+def _supports_hotwords() -> bool:
+    import inspect
+    from faster_whisper import WhisperModel
+    return "hotwords" in inspect.signature(WhisperModel.transcribe).parameters
+
+
+def transcribe(audio, prompt: str | None = None, hotwords: str | None = None) -> str:
+    """Texte prononcé dans `audio` (16 kHz, mono). `prompt` : contexte qui aide Whisper (sujet, noms…)."""
+    with _transcribe_lock:
+        segments, _ = _model.transcribe(
+            audio, language="fr", beam_size=5, best_of=5, vad_filter=_has_onnx(),
+            condition_on_previous_text=False, initial_prompt=prompt or None,
+            no_speech_threshold=0.6, log_prob_threshold=-1.0, compression_ratio_threshold=2.4,
+            **({"hotwords": hotwords} if hotwords and _supports_hotwords() else {}))
+        text = " ".join(s.text.strip() for s in segments if getattr(s, "no_speech_prob", 0) < 0.8).strip()
     return "" if _GHOSTS.search(text) else text
 
 
 def status() -> dict:
-    return {**state, "installed": state["status"] != "absent" or installed(), "model": MODEL_NAME}
+    return {**state, "installed": state["status"] != "absent" or installed(), "model": model_name(),
+            "models": MODELS, "forced": bool(MODEL_NAME)}
 
 
 def start_if_installed():

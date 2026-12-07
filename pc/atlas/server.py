@@ -172,6 +172,19 @@ def ears_status(u: dict = Depends(local_admin)):
     return ears.status()
 
 
+class EarsModelIn(BaseModel):
+    model: str
+
+
+@app.post("/api/ears/model")
+def ears_model(body: EarsModelIn, u: dict = Depends(local_admin)):
+    try:
+        ears.set_model(body.model)
+    except ValueError:
+        raise HTTPException(400, "Modèle de voix inconnu")
+    return ears.status()
+
+
 @app.post("/api/ears/prepare")
 def ears_prepare(u: dict = Depends(local_admin)):
     ears.prepare()

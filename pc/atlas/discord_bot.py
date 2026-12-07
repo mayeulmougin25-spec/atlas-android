@@ -122,7 +122,8 @@ def _friend(uid: int) -> Friend:
     return f
 
 
-def _answer(f: Friend, name: str, place: str, text: str, uploads: list[str], voice: bool = False) -> dict:
+def _answer(f: Friend, name: str, place: str, text: str, uploads: list[str], voice: bool = False,
+            context: str = "") -> dict:
     s = settings()
     b = f.brain
     b.allow_paid = bool(s["allow_claude"])
@@ -132,6 +133,12 @@ def _answer(f: Friend, name: str, place: str, text: str, uploads: list[str], voi
             f"C'est « {name} » qui vient de parler. Ta réponse sera lue à voix haute dans le salon : "
             "une à trois phrases courtes et naturelles, comme à l'oral, sans listes, sans Markdown, sans émojis. "
             "Ce qu'il dit a été transcrit automatiquement : s'il y a une faute bizarre, devine le sens.")
+        if context:
+            b.extra_prompt += (
+                "\n\nVoici ce qui s'est dit récemment dans le salon vocal (transcription automatique, de la plus "
+                "ancienne à la plus récente phrase ; il peut y avoir des erreurs de transcription). Sers-t'en pour "
+                "comprendre de quoi on parle et répondre en tenant compte de la discussion (par exemple pour "
+                "résumer, trancher un débat, retrouver ce que quelqu'un a dit) :\n" + context)
     else:
         b.extra_prompt = (
             f"\n\nTu es en ce moment sur Discord ({place}). Tu parles à « {name} », un ami de ton créateur, "
@@ -156,12 +163,12 @@ def _take_turn(uid: int) -> bool:
     return True
 
 
-def voice_answer(member, text: str) -> tuple[bool, str]:
+def voice_answer(member, text: str, context: str = "") -> tuple[bool, str]:
     """Réponse à une phrase entendue en vocal (appelée dans un thread)."""
     if not _take_turn(member.id):
         return False, f"{member.display_name}, tu as atteint ta limite de messages pour aujourd'hui."
     place = f"serveur « {member.guild.name} », salon vocal « {member.voice.channel.name if member.voice and member.voice.channel else '?'} »"
-    r = _answer(_friends[member.id], member.display_name, place, text, [], voice=True)
+    r = _answer(_friends[member.id], member.display_name, place, text, [], voice=True, context=context)
     return True, r.get("text") or "…"
 
 

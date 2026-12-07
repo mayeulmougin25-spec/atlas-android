@@ -150,6 +150,7 @@
   .pform input, .pform textarea, .pside textarea { width: 100%; background: #07101c; border: 1px solid #1e3350; border-radius: 10px; color: var(--text); padding: 10px 12px; font: inherit; font-size: 14px; resize: vertical; }
   .pform input:focus, .pform textarea:focus, .pside textarea:focus { outline: none; border-color: var(--cyan); }
   .pform .row { display: flex; gap: 8px; justify-content: flex-end; }
+  .pform select { background: #07101c; border: 1px solid #1e3350; border-radius: 10px; color: var(--text); padding: 10px 12px; font: inherit; font-size: 14px; }
   .pform .chk { display: flex; align-items: center; gap: 8px; font-size: 14px; }
   .pform .chk input[type=checkbox] { width: auto; }
   .pform a:not(.pbtn) { color: var(--cyan); }
@@ -1002,6 +1003,9 @@ async function showDiscord() {
       <label class="chk"><input type="checkbox" id="dc-claude"> Autoriser Claude pour mes amis (payant : c'est ton crédit Claude qui paie)</label>
       <label class="chk">Messages par personne et par jour : <input type="number" id="dc-limit" min="1" max="1000" style="width:90px"></label>
       <div class="row"><small id="dc-saved"></small><button class="pbtn primary" id="dc-save">Enregistrer</button></div></div>
+    <div class="pform"><b>Compréhension de la voix</b>
+      <p class="pane-sub" style="margin:0">Atlas transcrit tout ce qui se dit en vocal sur ton PC (micro du PC et salons Discord). Plus le modèle est gros, mieux il comprend, mais plus il demande au processeur. Si Atlas prend du retard en vocal à plusieurs, reviens sur « Précise ».</p>
+      <select id="dc-model"></select><small id="dc-model-state"></small></div>
     <div class="pform"><b>Jeton du bot</b>
       <p class="pane-sub" style="margin:0">1. Va sur <a href="https://discord.com/developers/applications" target="_blank" rel="noopener">discord.com/developers/applications</a> → <b>New Application</b> → nomme-la « Atlas ».<br>
       2. Onglet <b>Bot</b> : active <b>Message Content Intent</b> et enregistre (Save Changes).<br>
@@ -1021,6 +1025,17 @@ async function showDiscord() {
          <button class="pbtn" id="dc-copy">${ic("copy")} Copier le lien d'invitation</button></div>` : "");
     if ($("dc-copy")) $("dc-copy").onclick = () => { navigator.clipboard.writeText(st.invite); $("dc-copy").innerHTML = ic("check") + " Copié"; };
   };
+  const drawEars = (e) => {
+    const sel = $("dc-model");
+    sel.innerHTML = Object.entries(e.models).map(([k, m]) => `<option value="${k}">${m.label} (${k}, ${m.size})${k === "large-v3-turbo" ? " — recommandé pour Discord" : ""}</option>`).join("");
+    sel.value = e.model; sel.disabled = e.forced;
+    $("dc-model-state").textContent = e.status === "ready" ? `Prêt : « ${e.model} » ✓` : (e.message || (e.status === "absent" ? "Pas encore chargé (il se charge au premier usage)." : ""));
+  };
+  try { drawEars(await api("/api/ears")); } catch (e) { $("dc-model-state").textContent = e.message; }
+  $("dc-model").onchange = async () => {
+    try { drawEars(await api("/api/ears/model", { model: $("dc-model").value })); }
+    catch (e) { $("dc-model-state").textContent = e.message; }
+  };
   const st = await api("/api/discord");
   $("dc-on").checked = st.enabled; $("dc-claude").checked = st.allow_claude; $("dc-limit").value = st.daily_limit;
   draw(st);
@@ -1038,7 +1053,7 @@ async function showDiscord() {
   clearInterval(discordTimer);
   discordTimer = setInterval(async () => {
     if (!PANE || PANE.kind !== "discord") return clearInterval(discordTimer);
-    try { draw(await api("/api/discord")); } catch (e) {}
+    try { draw(await api("/api/discord")); if (document.activeElement !== $("dc-model")) drawEars(await api("/api/ears")); } catch (e) {}
   }, 2000);
 }
 function newProjectForm(kind) {

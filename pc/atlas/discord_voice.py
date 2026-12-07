@@ -21,7 +21,9 @@ from pathlib import Path
 
 OPUS_SILENCE = b"\xf8\xff\xfe"
 DAVE_MARKER = b"\xfa\xfa"
-END_SILENCE = 0.8          # secondes sans paquet = fin de phrase
+END_SILENCE = 1.0          # secondes sans paquet = fin de phrase
+LOG_MINUTES = 30           # Atlas se souvient de la conversation du salon sur 30 minutes
+LOG_LINES = 150
 MIN_SPEECH = 0.45          # en dessous : bruit, toux…
 MAX_SPEECH = 20.0
 WAKE = re.compile(r"\b(atlas+e?|atlass?e|attlas)\b", re.I)
@@ -173,11 +175,24 @@ async def _ears_ready(notify) -> bool:
 
 # ---------------------------------------------------------------- audio
 def pcm48_to_whisper(pcm: bytes):
-    """PCM Discord (48 kHz, stéréo, int16) -> mono 16 kHz float32 pour Whisper."""
+    """PCM Discord (48 kHz, stéréo, int16) -> mono 16 kHz float32 pour Whisper.
+    Rééchantillonnage propre (filtre anti-repliement de FFmpeg/PyAV), puis volume normalisé."""
     import numpy as np
-    a = np.frombuffer(pcm, dtype=np.int16).astype(np.float32)
-    a = a[: len(a) // 6 * 6].reshape(-1, 3, 2).mean(axis=(1, 2))   # stéréo -> mono, 48k -> 16k
-    return a / 32768.0
+    pcm = pcm[: len(pcm) // 4 * 4]
+    try:
+        from faster_whisper import decode_audio
+        buf = io.BytesIO()
+        with wave.open(buf, "wb") as w:
+            w.setnchannels(2); w.setsampwidth(2); w.setframerate(48000); w.writeframes(pcm)
+        buf.seek(0)
+        a = decode_audio(buf, sampling_rate=16000).astype(np.float32)
+    except Exception:
+        a = np.frombuffer(pcm, dtype=np.int16).astype(np.float32)
+        a = a[: len(a) // 6 * 6].reshape(-1, 3, 2).mean(axis=(1, 2)) / 32768.0   # secours simple
+    peak = float(np.abs(a).max()) if len(a) else 0.0
+    if 0.003 < peak < 0.7:                      # voix trop faible : on la remonte (sans saturer)
+        a = a * min(0.7 / peak, 8.0)
+    return a
 
 
 def wav_to_pcm(data: bytes) -> bytes:
@@ -250,15 +265,19 @@ class Speaker:
 
 # ---------------------------------------------------------------- session vocale
 class VoiceSession:
+    """Atlas dans un salon vocal : il transcrit TOUT ce qui se dit (pour suivre la conversation)
+    et ne répond que quand on l'appelle (ou à tout, s'il est seul avec quelqu'un)."""
     def __init__(self, bot, vc, text_channel, answer):
-        self.bot = bot                # module discord_bot (amis, limites…)
+        self.bot = bot
         self.vc = vc
         self.text_channel = text_channel
-        self.answer = answer          # fonction(member, texte) -> réponse (dans un thread)
+        self.answer = answer          # fonction(member, texte, contexte) -> (ok, réponse), dans un thread
         self.loop = asyncio.get_running_loop()
-        self.queue: asyncio.Queue = asyncio.Queue(maxsize=3)
+        self.hear_queue: asyncio.Queue = asyncio.Queue(maxsize=40)   # phrases à transcrire
+        self.ask_queue: asyncio.Queue = asyncio.Queue(maxsize=3)     # questions pour Atlas
         self.speakers: dict[int, Speaker] = {}
         self.members: dict[int, object] = {}
+        self.log: list[tuple[float, str, str]] = []                  # (heure, qui, texte) : la conversation
         self.lock = threading.Lock()
         self.closed = False
         self.tasks: list[asyncio.Task] = []
@@ -268,8 +287,6 @@ class VoiceSession:
     # appelé par voice_recv (thread de réception), un paquet de 20 ms à la fois
     def on_audio(self, user, data):
         if user is None or getattr(user, "bot", False) or self.closed:
-            return
-        if self.vc.is_playing():       # Atlas parle : on n'empile pas ce qu'on dit en même temps
             return
         pcm = getattr(data, "pcm", None)
         if not pcm:
@@ -286,7 +303,7 @@ class VoiceSession:
             self.members[user.id] = user
 
     async def watch(self):
-        """Repère la fin des phrases (plus de paquets depuis END_SILENCE)."""
+        """Repère la fin des phrases de chacun (plus de paquets depuis END_SILENCE)."""
         while not self.closed:
             await asyncio.sleep(0.1)
             now = time.monotonic()
@@ -295,40 +312,79 @@ class VoiceSession:
                 for uid, sp in list(self.speakers.items()):
                     seconds = sum(len(c) for c in sp.chunks) / (48000 * 4)   # 48 kHz, stéréo, 16 bits
                     if now - sp.last > END_SILENCE or seconds > MAX_SPEECH:
-                        done.append((self.members[uid], b"".join(sp.chunks), seconds))
+                        done.append((self.members[uid], b"".join(sp.chunks), seconds, time.time()))
                         del self.speakers[uid]
-            for member, pcm, length in done:
+            for member, pcm, length, when in done:
                 if length < MIN_SPEECH:
                     self.stats["too_short"] += 1
-                elif not self.queue.full():
-                    self.stats["utterances"] += 1
-                    self.queue.put_nowait((member, pcm))
+                    continue
+                if self.hear_queue.full():          # trop en retard : on lâche la plus ancienne phrase
+                    self.hear_queue.get_nowait()
+                    self.stats["dropped"] = self.stats.get("dropped", 0) + 1
+                self.stats["utterances"] += 1
+                self.hear_queue.put_nowait((member, pcm, when))
 
-    async def work(self):
-        from . import ears, tts
+    def humans(self):
+        return [m for m in (self.vc.channel.members if self.vc.channel else []) if not m.bot]
+
+    def remember(self, who: str, text: str, when: float | None = None):
+        self.log.append((when or time.time(), who, text))
+        cutoff = time.time() - LOG_MINUTES * 60
+        self.log = [x for x in self.log if x[0] >= cutoff][-LOG_LINES:]
+
+    def context(self, limit: int = 6000) -> str:
+        """La conversation récente, en texte, de la plus ancienne à la plus récente phrase."""
+        lines = [f"[{time.strftime('%H:%M', time.localtime(t))}] {who} : {text}" for t, who, text in self.log]
+        out, size = [], 0
+        for line in reversed(lines):
+            size += len(line) + 1
+            if size > limit:
+                break
+            out.append(line)
+        return "\n".join(reversed(out))
+
+    def whisper_hints(self) -> tuple[str, str]:
+        """Indices pour Whisper : le contexte (qui parle, de quoi) l'aide beaucoup à bien comprendre."""
+        names = [m.display_name for m in self.humans()]
+        recent = " ".join(text for _, _, text in self.log[-4:])[-400:]
+        prompt = (f"Discussion entre amis sur Discord, en français, avec {', '.join(names) or 'des amis'} "
+                  f"et Atlas, un assistant vocal. {recent}").strip()
+        return prompt, " ".join(["Atlas"] + names)
+
+    async def transcriber(self):
+        """Transcrit chaque phrase, la garde dans la conversation, et repère celles pour Atlas."""
+        from . import ears
         while not self.closed:
-            member, pcm = await self.queue.get()
+            member, pcm, when = await self.hear_queue.get()
             try:
                 audio = pcm48_to_whisper(pcm)
-
-                def hear():
-                    with _whisper_lock:
-                        return ears.transcribe(audio)
-                text = (await asyncio.to_thread(hear)).strip()
+                prompt, hot = self.whisper_hints()
+                text = (await asyncio.to_thread(ears.transcribe, audio, prompt, hot)).strip()
                 if not text:
                     self.stats["empty"] += 1
                     continue
                 self.stats["heard"] = (self.stats["heard"] + [f"{member.display_name} : {text}"])[-4:]
-                humans = [m for m in self.vc.channel.members if not m.bot]
-                if len(humans) > 1 and not WAKE.search(text):
-                    self.stats["not_called"] += 1
-                    continue                       # à plusieurs : seulement quand on l'appelle
+                self.remember(member.display_name, text, when)
+                if len(self.humans()) > 1 and not WAKE.search(text):
+                    self.stats["not_called"] += 1      # pas pour lui : il le retient sans répondre
+                    continue
+                if self.ask_queue.full():
+                    self.ask_queue.get_nowait()
+                self.ask_queue.put_nowait((member, text))
+            except Exception as e:
+                self.stats["error"] = f"{type(e).__name__}: {e}"[:300]
+
+    async def responder(self):
+        while not self.closed:
+            member, text = await self.ask_queue.get()
+            try:
                 self.stats["answered"] += 1
                 if LEAVE.search(text):
                     await self.say("Ok, je vous laisse. À plus !")
                     await self.close()
                     return
-                ok, reply = await asyncio.to_thread(self.answer, member, text)
+                ok, reply = await asyncio.to_thread(self.answer, member, text, self.context())
+                self.remember("Atlas", reply)
                 if self.text_channel is not None:
                     try:
                         await self.text_channel.send(f"🎙️ **{member.display_name}** : {text}\n🤖 **Atlas** : {reply}"[:1990])
@@ -357,15 +413,15 @@ class VoiceSession:
         self.vc.play(discord.PCMAudio(io.BytesIO(pcm)),
                      after=lambda e: self.loop.call_soon_threadsafe(finished.set))
         await finished.wait()
-        with self.lock:                            # on oublie ce qui a été capté pendant qu'il parlait
-            self.speakers.clear()
 
     async def close(self):
         if self.closed:
             return
         self.closed = True
         for t in self.tasks:
-            t.cancel()
+            if t is not asyncio.current_task():
+                t.cancel()
+        self.log.clear()                           # rien n'est gardé une fois parti
         h = getattr(self, "log_handler", None)
         if h:
             logging.getLogger("discord.ext.voice_recv").removeHandler(h)
@@ -378,6 +434,10 @@ class VoiceSession:
             await self.vc.disconnect(force=True)
         except Exception:
             pass
+
+    def start(self):
+        self.tasks = [asyncio.create_task(self.watch()), asyncio.create_task(self.transcriber()),
+                      asyncio.create_task(self.responder())]
 
 
 async def join(member, text_channel, answer) -> str:
@@ -412,14 +472,22 @@ async def join(member, text_channel, answer) -> str:
     handler = _LibErrors(s.stats)
     logging.getLogger("discord.ext.voice_recv").addHandler(handler)
     s.log_handler = handler
-    s.tasks = [asyncio.create_task(s.watch()), asyncio.create_task(s.work())]
+    s.start()
     _sessions[member.guild.id] = s
     alone = len([m for m in voice.channel.members if not m.bot]) <= 1
     await s.say("Salut, c'est Atlas ! Je t'écoute." if alone else
-                "Salut tout le monde, c'est Atlas ! Dites Atlas quand vous voulez me parler.")
+                "Salut tout le monde, c'est Atlas ! Je suis la conversation pour pouvoir vous aider. "
+                "Dites Atlas quand vous voulez me parler.")
     return (f"Je suis dans **{voice.channel.name}** 🎧 " +
             ("Parle-moi normalement." if alone else "À plusieurs, commencez vos phrases par « Atlas ».") +
-            " Dis « !quitter » (ou « Atlas, quitte le vocal ») pour que je parte.")
+            " J'écoute toute la conversation du salon pour pouvoir en tenir compte quand on me pose une question "
+            "(rien n'est enregistré : j'oublie tout quand je pars). "
+            "Dis « !quitter » (ou « Atlas, quitte le vocal ») pour que je parte.")
+
+
+def _ears_model() -> str:
+    from . import ears
+    return ears.model_name()
 
 
 def diagnostic(guild) -> str:
@@ -441,8 +509,9 @@ def diagnostic(guild) -> str:
         f"• Correspondances voix→personne : {len(getattr(vc, '_ssrc_to_id', {}))} · écoute active : "
         f"{bool(reader and reader.is_listening())}",
         f"• Son décodé : {st['audio']} morceaux · phrases : {st['utterances']} (trop courtes {st['too_short']})",
-        f"• Compris : {len(st['heard'])} · vides {st['empty']} · ignorées (pas « Atlas ») {st['not_called']}"
-        f" · réponses {st['answered']}",
+        f"• Compris : {len(s.log)} phrases en mémoire · vides {st['empty']} · pas pour moi {st['not_called']}"
+        f" · réponses {st['answered']} · en attente {s.hear_queue.qsize()} · abandonnées (retard) {st.get('dropped', 0)}",
+        f"• Modèle de voix : {_ears_model()}",
     ]
     if st["heard"]:
         lines.append("• Dernières phrases comprises : " + " | ".join(f"« {h} »" for h in st["heard"]))
