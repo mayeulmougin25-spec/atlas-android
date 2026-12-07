@@ -1,0 +1,78 @@
+"""Réglages d'Atlas, lus depuis le fichier .env à la racine du projet."""
+
+import os
+import secrets
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+ROOT = Path(__file__).resolve().parent.parent
+DATA_DIR = ROOT / "data"
+DATA_DIR.mkdir(exist_ok=True)
+UPLOAD_DIR = DATA_DIR / "envois"          # fichiers et images que tu envoies à Atlas
+UPLOAD_DIR.mkdir(exist_ok=True)
+HISTORY_DIR = DATA_DIR / "conversations"  # historique des conversations
+HISTORY_DIR.mkdir(exist_ok=True)
+
+load_dotenv(ROOT / ".env")
+
+# Une clé laissée vide dans .env ne doit pas masquer une connexion `ant auth login`
+for _var in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"):
+    if os.environ.get(_var, None) == "":
+        del os.environ[_var]
+
+# --- Cerveau -----------------------------------------------------------------
+# "auto"   : Claude si une clé est configurée, sinon le modèle local (et bascule
+#            sur le local si Claude ne répond pas, par exemple sans internet)
+# "claude" : toujours Claude
+# "local"  : toujours le modèle local (Ollama)
+MODE = os.getenv("ATLAS_MODE", "auto").lower()
+
+CLAUDE_MODEL = os.getenv("ATLAS_CLAUDE_MODEL", "claude-opus-5-5")
+# low = réponses rapides (idéal pour la voix), medium/high = réfléchit davantage
+CLAUDE_EFFORT = os.getenv("ATLAS_CLAUDE_EFFORT", "low")
+
+# Effort séparé : réponses parlées rapides, réponses écrites plus soignées
+CLAUDE_EFFORT_VOICE = os.getenv("ATLAS_CLAUDE_EFFORT_VOICE", CLAUDE_EFFORT)
+CLAUDE_EFFORT_TEXT = os.getenv("ATLAS_CLAUDE_EFFORT_TEXT", "medium")
+
+OLLAMA_MODEL = os.getenv("ATLAS_OLLAMA_MODEL", "qwen2.5:7b")
+
+# --- Création d'images (Stable Diffusion sur ce PC, via Forge / AUTOMATIC1111) ---
+SD_URL = os.getenv("ATLAS_SD_URL", "http://127.0.0.1:7860").rstrip("/")
+SD_STEPS = int(os.getenv("ATLAS_SD_STEPS", "0") or 0)       # 0 = choisi selon le modèle
+SD_CFG = float(os.getenv("ATLAS_SD_CFG", "0") or 0)          # 0 = choisi selon le modèle
+SD_SAMPLER = os.getenv("ATLAS_SD_SAMPLER", "")
+SD_MAX_SIDE = int(os.getenv("ATLAS_SD_MAX_SIDE", "1024") or 1024)  # taille max (petite carte = 768)
+# Dossier de Stable Diffusion Forge (celui qui contient run.bat). Vide = Atlas le cherche tout seul.
+SD_FORGE_DIR = os.getenv("ATLAS_SD_FORGE_DIR", "")
+
+# Dossier où Atlas range ce qu'il crée (images, documents, tableaux...)
+OUTPUT_DIR = Path(os.getenv("ATLAS_OUTPUT_DIR") or str(Path.home() / "Documents" / "Atlas")).expanduser()
+OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+OLLAMA_HOST = os.getenv("ATLAS_OLLAMA_HOST", "http://localhost:11434")
+
+# --- Serveur -----------------------------------------------------------------
+HOST = os.getenv("ATLAS_HOST", "0.0.0.0")  # 0.0.0.0 = accessible depuis le téléphone
+PORT = int(os.getenv("ATLAS_PORT", "8765"))
+
+USER_NAME = os.getenv("ATLAS_USER_NAME", "")
+
+
+def has_claude_credentials() -> bool:
+    """Vrai si une clé API Claude (ou une connexion `ant auth login`) est disponible."""
+    if os.getenv("ANTHROPIC_API_KEY") or os.getenv("ANTHROPIC_AUTH_TOKEN"):
+        return True
+    return (Path.home() / ".config" / "anthropic").exists()
+
+
+def get_access_code() -> str:
+    """Code secret demandé par l'interface, pour que personne d'autre sur
+    ton Wi-Fi ne puisse piloter ton PC. Créé automatiquement au 1er lancement."""
+    code = os.getenv("ATLAS_ACCESS_CODE")
+    if code:
+        return code
+    f = DATA_DIR / "code_acces.txt"
+    if not f.exists():
+        f.write_text(secrets.token_urlsafe(9), encoding="utf-8")
+    return f.read_text(encoding="utf-8").strip()

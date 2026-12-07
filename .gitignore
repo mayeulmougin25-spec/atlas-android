@@ -4,3 +4,11 @@ local.properties
 .idea/
 *.iml
 *.zip
+# PC : jamais de secrets ni de données personnelles dans le dépôt
+pc/.env
+pc/.venv/
+pc/data/
+pc/**/__pycache__/
+pc/client_secret*.json
+pc/google_client.json
+pc/VERSION

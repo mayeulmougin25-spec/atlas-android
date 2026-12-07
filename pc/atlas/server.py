@@ -1,0 +1,373 @@
+"""Serveur web d'Atlas : l'interface PC et téléphone passent par ici.
+
+Chaque appareil connecté reçoit un jeton de session (en-tête X-Atlas-Session) :
+- administrateur : connecté avec le compte Google du créateur, ou lié avec un code à 6 chiffres ;
+- invité : connecté avec le simple code d'accès.
+"""
+
+import html
+import os
+import secrets
+import threading
+from pathlib import Path
+
+from fastapi import Depends, FastAPI, File, Header, HTTPException, Query, Request, UploadFile
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
+
+from . import accounts, attachments, config, history, updater
+from .brain import Brain
+from .tools import GUEST_SUBDIR, events_since
+
+WEB = Path(__file__).parent / "web"
+ACCESS_CODE = config.get_access_code()
+MAX_UPLOAD = 40 * 1024 * 1024  # 40 Mo
+LOCAL_HOSTS = {"127.0.0.1", "::1", "localhost"}
+
+app = FastAPI(title="Atlas")
+app.mount("/assets", StaticFiles(directory=WEB / "assets"), name="assets")
+brains: dict[str, Brain] = {}  # un cerveau (et un historique) par personne
+
+# Mises à jour automatiques (on attend qu'Atlas ne soit pas en train de répondre)
+updater.start_background(busy=lambda: Brain.lock.locked())
+
+
+# --- Qui est connecté ? -----------------------------------------------------
+def _from_token(token: str) -> dict | None:
+    s = accounts.get_session(token)
+    if s:
+        s["token"] = token
+    return s
+
+
+def user(x_atlas_session: str = Header(default=""), x_atlas_code: str = Header(default="")) -> dict:
+    s = _from_token(x_atlas_session)
+    if s:
+        return s
+    # Compatibilité : appareil qui envoie directement le code d'accès
+    if x_atlas_code and secrets.compare_digest(x_atlas_code, ACCESS_CODE):
+        admin = accounts.owner() is None
+        return {"role": "admin" if admin else "guest", "via": "code", "token": "",
+                "user": "admin" if admin else "invite-code"}
+    raise HTTPException(401, "Non connecté")
+
+
+def user_query(s: str = Query(default="")) -> dict:
+    """Pour les images et téléchargements (une balise <img> ne peut pas envoyer d'en-tête)."""
+    info = _from_token(s)
+    if not info:
+        raise HTTPException(401, "Non connecté")
+    return info
+
+
+def admin(u: dict = Depends(user)) -> dict:
+    if u["role"] != "admin":
+        raise HTTPException(403, "Réservé à l'administrateur d'Atlas")
+    return u
+
+
+def brain_for(u: dict) -> Brain:
+    b = brains.get(u["user"])
+    if b is None or b.role != u["role"]:
+        b = brains[u["user"]] = Brain(u["user"], u["role"])
+    return b
+
+
+def is_local(request: Request) -> bool:
+    return bool(request.client and request.client.host in LOCAL_HOSTS)
+
+
+class ChatIn(BaseModel):
+    text: str = ""
+    attachments: list[str] = []
+    voice: bool = False
+
+
+class ConfirmIn(BaseModel):
+    id: str
+    approved: bool
+
+
+class EngineIn(BaseModel):
+    engine: str  # auto | claude | local
+
+
+class CodeIn(BaseModel):
+    code: str
+
+
+# --- Pages -------------------------------------------------------------------
+@app.get("/")
+def index():
+    return FileResponse(WEB / "index.html")
+
+
+@app.get("/manifest.json")
+def manifest():
+    return JSONResponse({
+        "name": "Atlas AI", "short_name": "Atlas", "start_url": "/",
+        "display": "standalone", "background_color": "#05080f", "theme_color": "#05080f",
+        "icons": [
+            {"src": "/assets/icon-192.png", "sizes": "192x192", "type": "image/png"},
+            {"src": "/assets/icon-512.png", "sizes": "512x512", "type": "image/png"},
+        ],
+    })
+
+
+# --- Connexion ---------------------------------------------------------------
+@app.get("/api/public")
+def public(request: Request):
+    """Infos pour l'écran de connexion (sans être connecté)."""
+    return {"has_owner": accounts.owner() is not None,
+            "google_configured": accounts.client_file() is not None,
+            "is_local": is_local(request)}
+
+
+@app.post("/api/login")
+def login(body: CodeIn):
+    """Code d'accès -> invité (ou administrateur tant qu'aucun propriétaire n'existe)."""
+    if not secrets.compare_digest(body.code.strip(), ACCESS_CODE):
+        raise HTTPException(401, "Code d'accès incorrect")
+    role = "admin" if accounts.owner() is None else "guest"
+    return {"session": accounts.create_session(role, "code"), "role": role}
+
+
+@app.post("/api/pair")
+def pair(body: CodeIn):
+    """Code de liaison à 6 chiffres (affiché sur le PC) -> administrateur."""
+    if not accounts.use_pin(body.code):
+        raise HTTPException(401, "Code de liaison incorrect ou expiré")
+    return {"session": accounts.create_session("admin", "pin"), "role": "admin"}
+
+
+@app.post("/api/pin")
+def make_pin(u: dict = Depends(admin)):
+    return accounts.new_pin()
+
+
+@app.post("/api/logout")
+def logout(u: dict = Depends(user)):
+    if u["token"]:
+        accounts.delete_session(u["token"])
+    return {"ok": True}
+
+
+@app.post("/api/logout-others")
+def logout_others(u: dict = Depends(admin)):
+    accounts.logout_other_devices(u["token"])
+    return {"ok": True}
+
+
+@app.get("/api/whoami")
+def whoami(request: Request, u: dict = Depends(user)):
+    own = accounts.owner()
+    me = {"role": u["role"], "setup": own is None, "is_local": is_local(request),
+          "google": accounts.google_status()}
+    if u["role"] == "admin" and own:
+        me["owner"] = own
+    elif own:
+        me["creator"] = own.get("given_name") or own.get("name") or ""
+    return me
+
+
+def _page(title: str, message: str, back: str = "/") -> HTMLResponse:
+    return HTMLResponse(
+        f"""<!DOCTYPE html><meta charset="utf-8"><title>Atlas</title>
+<body style="background:#05080f;color:#e2ecf7;font-family:Segoe UI,sans-serif;display:flex;
+align-items:center;justify-content:center;height:100vh;margin:0;text-align:center">
+<div><img src="/assets/logo_emblem.png" style="width:90px;background:#fff;border-radius:50%;padding:8px">
+<h2>{html.escape(title)}</h2><p style="max-width:460px">{message}</p>
+<a href="{back}" style="color:#38bdf8">Retour à Atlas</a></div></body>""")
+
+
+@app.get("/oauth/google/start")
+def google_start(request: Request):
+    if not is_local(request):
+        return _page("Connexion Google", "La connexion Google se fait <b>sur le PC</b> où tourne "
+                     "Atlas. Pour ton téléphone, utilise le code de liaison à 6 chiffres.")
+    if not accounts.client_file():
+        return _page("Google n'est pas encore configuré",
+                     "Il manque le fichier <code>google_client.json</code> dans le dossier "
+                     "<code>data</code> d'Atlas. Suis la partie « Connecter ton compte Google » du README.")
+    return RedirectResponse(accounts.google_login_url(f"http://localhost:{config.PORT}/oauth/google"))
+
+
+@app.get("/oauth/google")
+def google_callback(request: Request, state: str = "", code: str = "", error: str = ""):
+    if not is_local(request):
+        raise HTTPException(403)
+    if error or not code:
+        return _page("Connexion annulée", "Tu n'as pas autorisé Atlas. Tu peux réessayer quand tu veux.")
+    try:
+        profile = accounts.google_callback(state, code)
+    except PermissionError as e:
+        return _page("Accès refusé", f"Le compte <b>{html.escape(str(e))}</b> n'est pas celui du "
+                     "créateur d'Atlas. Connecte-toi avec ton compte Google habituel.")
+    except Exception as e:
+        return _page("La connexion a échoué", html.escape(str(e)))
+    token = accounts.create_session("admin", "google")
+    brains.pop("admin", None)
+    return HTMLResponse(f"""<!DOCTYPE html><meta charset="utf-8"><script>
+localStorage.setItem("atlas_session", {token!r});
+localStorage.setItem("atlas_welcome", {profile.get("given_name") or profile.get("name") or ""!r});
+location.replace("/");</script>""")
+
+
+@app.get("/api/version")
+def version(u: dict = Depends(user)):
+    return {"version": updater.current(), "latest": updater.status.get("latest"),
+            "state": updater.status["state"], "message": updater.status["message"]}
+
+
+@app.post("/api/update")
+def update_now(u: dict = Depends(admin)):
+    """Cherche et installe une mise à jour (Atlas redémarre tout seul si besoin)."""
+    if updater.current() == "dev":
+        return {"message": "Copie de développement : pas de mise à jour automatique."}
+    threading.Thread(target=updater.check_and_update, kwargs={"busy": lambda: Brain.lock.locked()},
+                     daemon=True).start()
+    return {"message": "Recherche d'une mise à jour… Si elle existe, Atlas redémarre dans une minute."}
+
+
+@app.post("/api/shutdown")
+def shutdown(request: Request, u: dict = Depends(admin)):
+    """Éteint Atlas : depuis le PC, ou depuis le téléphone lié (administrateur)."""
+    try:
+        from .creations import stop_forge
+        stop_forge()
+    except Exception:
+        pass
+    threading.Timer(0.5, os._exit, args=(0,)).start()
+    return {"ok": True}
+
+
+@app.post("/api/google/disconnect")
+def google_disconnect(u: dict = Depends(admin)):
+    accounts.google_disconnect()
+    return {"ok": True}
+
+
+# --- Fichiers ----------------------------------------------------------------
+@app.get("/files/invites/{name}")
+def guest_file(name: str, download: bool = False, u: dict = Depends(user_query)):
+    p = config.OUTPUT_DIR / GUEST_SUBDIR / Path(name).name
+    if not p.is_file():
+        raise HTTPException(404, "Fichier introuvable")
+    return FileResponse(p, filename=p.name if download else None)
+
+
+@app.get("/files/{name}")
+def created_file(name: str, download: bool = False, u: dict = Depends(user_query)):
+    if u["role"] != "admin":
+        raise HTTPException(403, "Réservé à l'administrateur")
+    p = config.OUTPUT_DIR / Path(name).name
+    if not p.is_file():
+        raise HTTPException(404, "Fichier introuvable")
+    return FileResponse(p, filename=p.name if download else None)
+
+
+@app.get("/uploads/{name}")
+def uploaded_file(name: str, u: dict = Depends(user_query)):
+    p = attachments.find(name)  # noms avec une partie aléatoire : impossibles à deviner
+    if not p:
+        raise HTTPException(404, "Fichier introuvable")
+    return FileResponse(p)
+
+
+@app.post("/api/upload")
+async def upload(file: UploadFile = File(...), u: dict = Depends(user)):
+    data = await file.read()
+    if len(data) > MAX_UPLOAD:
+        raise HTTPException(413, "Fichier trop gros (40 Mo maximum)")
+    return attachments.save_upload(file.filename, data)
+
+
+# --- Discussion --------------------------------------------------------------
+@app.get("/api/status")
+def status(u: dict = Depends(user)):
+    b = brain_for(u)
+    return {
+        "mode": b.forced_engine or config.MODE,
+        "engine": b.choose_engine(),
+        "claude_model": config.CLAUDE_MODEL,
+        "local_model": config.OLLAMA_MODEL,
+        "claude_ready": config.has_claude_credentials(),
+        "conversation_id": b.conv["id"],
+        "role": u["role"],
+    }
+
+
+@app.post("/api/chat")
+def chat(body: ChatIn, u: dict = Depends(user)):
+    text = body.text.strip()
+    if not text and not body.attachments:
+        raise HTTPException(400, "Message vide")
+    return brain_for(u).ask(text, body.attachments, body.voice)
+
+
+@app.post("/api/confirm")
+def confirm(body: ConfirmIn, u: dict = Depends(user)):
+    return brain_for(u).confirm(body.id, body.approved)
+
+
+@app.post("/api/engine")
+def set_engine(body: EngineIn, u: dict = Depends(user)):
+    if body.engine not in ("auto", "claude", "local"):
+        raise HTTPException(400, "Choix possibles : auto, claude, local")
+    b = brain_for(u)
+    with Brain.lock:
+        b.forced_engine = None if body.engine == "auto" else body.engine
+    return status(u)
+
+
+# --- Historique (chacun ne voit que ses conversations) ------------------------
+@app.get("/api/conversations")
+def conversations(u: dict = Depends(user)):
+    return {"current": brain_for(u).conv["id"], "items": history.list_all(u["user"])}
+
+
+@app.post("/api/conversations/new")
+def new_conversation(u: dict = Depends(user)):
+    b = brain_for(u)
+    with Brain.lock:
+        b.new_conversation()
+    return {"id": b.conv["id"]}
+
+
+@app.get("/api/conversations/current")
+def current_conversation(u: dict = Depends(user)):
+    return brain_for(u).conv
+
+
+@app.post("/api/conversations/{conv_id}/open")
+def open_conversation(conv_id: str, u: dict = Depends(user)):
+    b = brain_for(u)
+    with Brain.lock:
+        conv = b.load_conversation(conv_id)
+    if conv is None:
+        raise HTTPException(404, "Conversation introuvable")
+    return conv
+
+
+@app.delete("/api/conversations/{conv_id}")
+def delete_conversation(conv_id: str, u: dict = Depends(user)):
+    b = brain_for(u)
+    with Brain.lock:
+        conv = history.load(conv_id)
+        if conv and conv.get("owner", "admin") == u["user"]:
+            history.delete(conv_id)
+        if b.conv["id"] == conv_id:
+            b.new_conversation()
+    return {"ok": True, "current": b.conv["id"]}
+
+
+@app.post("/api/reset")
+def reset(u: dict = Depends(user)):
+    return new_conversation(u)
+
+
+@app.get("/api/events")
+def events(since: int = 0, u: dict = Depends(user)):
+    # Les rappels appartiennent à l'administrateur
+    return events_since(since) if u["role"] == "admin" else []

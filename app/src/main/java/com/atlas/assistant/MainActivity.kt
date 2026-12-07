@@ -112,6 +112,7 @@ class MainActivity : Activity() {
         AtlasSession.listeners += refresh
         render()
         if (AtlasSession.prefs.wakeWordEnabled && hasMic()) WakeWordService.start(this)
+        AppUpdater.checkQuietly(this)
     }
 
     override fun onPause() {

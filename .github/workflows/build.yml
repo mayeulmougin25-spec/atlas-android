@@ -34,11 +34,19 @@ jobs:
           name: Atlas-apk
           path: Atlas.apk
 
+      - name: Préparer la version PC
+        run: |
+          echo "v1.0.${{ github.run_number }}" > pc/VERSION
+          mkdir -p dist && cp -r pc dist/atlas
+          (cd dist && zip -qr ../Atlas_PC.zip atlas -x '*/__pycache__/*' '*/.env' '*/data/*' '*/.venv/*')
+
       - name: Publier la version (téléchargeable depuis le téléphone)
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.0.${{ github.run_number }}
           name: Atlas v1.0.${{ github.run_number }}
-          body: "Télécharge **Atlas.apk** ci-dessous depuis ton téléphone et installe-le."
-          files: Atlas.apk
+          body: "**Atlas.apk** : l'appli du téléphone. **Atlas_PC.zip** : Atlas sur le PC. Les deux se mettent à jour tout seuls."
+          files: |
+            Atlas.apk
+            Atlas_PC.zip
           make_latest: true

@@ -109,6 +109,10 @@ class SettingsActivity : Activity() {
         pcUrl = field("Adresse du PC, ex : http://192.168.1.20:8765", prefs.pcUrl)
         pcCode = field("Code de liaison (6 chiffres)", prefs.pcCode)
 
+        section("Mises à jour")
+        note("Version installée : ${AppUpdater.installedName(this)}. Le téléphone et le PC se mettent à jour ensemble.")
+        button("Rechercher une mise à jour") { AppUpdater.check(this, quiet = false) }
+
         val save = Button(this).apply {
             text = "Enregistrer"; setTextColor(BG); textSize = 16f
             background = GradientDrawable().apply { setColor(CYAN); cornerRadius = dp(12).toFloat() }

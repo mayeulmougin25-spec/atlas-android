@@ -440,6 +440,16 @@ class PhoneTools(private val ctx: Context, private val prefs: Prefs) {
         }
     }
 
+    /** Demande au PC de se mettre à jour (même version que le téléphone). */
+    fun requestPcUpdate(): String {
+        if (prefs.pcUrl.isBlank() || prefs.pcSession.isBlank()) return "PC non lié."
+        return when (runCatching { httpCode(prefs.pcUrl + "/api/update", "POST", prefs.pcSession, 4000) }.getOrDefault(-1)) {
+            200 -> "Le PC se met à jour."
+            -1 -> "Le PC n'est pas joignable : il se mettra à jour tout seul à son prochain démarrage."
+            else -> "Le PC n'a pas pu lancer sa mise à jour."
+        }
+    }
+
     /** Envoie une demande au PC ; si Atlas y est éteint, on l'allume d'abord. */
     private fun askPc(path: String, body: JSONObject): String {
         val first = askPcOnce(path, body)

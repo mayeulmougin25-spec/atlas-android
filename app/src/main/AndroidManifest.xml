@@ -17,6 +17,8 @@
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <!-- Permet d'ouvrir des applis quand Atlas est réveillé en arrière-plan -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <!-- Installer les mises à jour d'Atlas -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <!-- Applis qu'Atlas a le droit de voir (Android 11+) -->
     <queries>
