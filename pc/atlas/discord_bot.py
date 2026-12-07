@@ -20,7 +20,7 @@ from .config import DATA_DIR, OUTPUT_DIR
 
 SETTINGS_FILE = DATA_DIR / "discord.json"
 DEFAULTS = {"enabled": True, "allow_claude": False, "daily_limit": 30}
-COMMANDS = {"!aide", "!help", "!nouveau", "!new", "!reset", "!vocal", "!voc", "!join", "!quitter", "!quit", "!leave"}
+COMMANDS = {"!aide", "!help", "!nouveau", "!new", "!reset", "!vocal", "!voc", "!join", "!quitter", "!quit", "!leave", "!diag"}
 IDLE_RESET = 45 * 60          # nouvelle conversation après 45 min sans message
 PERMISSIONS = 274881170496    # messages, fichiers, liens, historique, réactions + vocal (se connecter, parler)
 
@@ -260,6 +260,8 @@ def _run_bot():
                 except Exception as e:
                     out = f"Je n'arrive pas à rejoindre le vocal : {e}"
                 return await msg.reply(out, mention_author=False)
+            if text.lower().startswith("!diag"):
+                return await msg.reply(dv.diagnostic(msg.guild), mention_author=False)
             if msg.guild and dv.LEAVE.search(text):
                 return await msg.reply(await dv.leave(msg.guild), mention_author=False)
 

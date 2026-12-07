@@ -15,6 +15,7 @@ import subprocess
 import sys
 import threading
 import time
+import logging
 import wave
 from pathlib import Path
 
@@ -103,23 +104,56 @@ def wav_to_pcm(data: bytes) -> bytes:
         return w.readframes(w.getnframes())
 
 
-def dave_decryptor(vc, decrypt_rtp):
+def new_stats() -> dict:
+    return {"rtp": 0, "silence": 0, "dave_off": 0, "dave_ok": 0, "dave_fail": 0, "unknown_ssrc": 0,
+            "dave_error": "", "audio": 0, "utterances": 0, "too_short": 0, "heard": [], "answered": 0,
+            "not_called": 0, "empty": 0, "error": "", "lib_error": ""}
+
+
+def dave_decryptor(vc, decrypt_rtp, stats: dict | None = None):
     """Ajoute le déchiffrement de bout en bout (DAVE) à celui de voice_recv."""
     import davey
+    st = stats if stats is not None else new_stats()
 
     def decrypt(packet):
         data = decrypt_rtp(packet)
+        st["rtp"] += 1
+        if data == OPUS_SILENCE:
+            st["silence"] += 1
+            return data
         sess = getattr(getattr(vc, "_connection", None), "dave_session", None)
-        if not sess or not getattr(sess, "ready", False) or data == OPUS_SILENCE:
+        if not sess or not getattr(sess, "ready", False):
+            st["dave_off"] += 1
             return data
         uid = vc._get_id_from_ssrc(packet.ssrc)
         if uid is None:
+            st["unknown_ssrc"] += 1
             return OPUS_SILENCE if data.endswith(DAVE_MARKER) else data
         try:
-            return sess.decrypt(uid, davey.MediaType.audio, data)
-        except Exception:
+            out = sess.decrypt(uid, davey.MediaType.audio, data)
+            st["dave_ok"] += 1
+            return out
+        except Exception as e:
+            st["dave_fail"] += 1
+            st["dave_error"] = f"{type(e).__name__}: {e}"[:200]
             return OPUS_SILENCE if data.endswith(DAVE_MARKER) else data
     return decrypt
+
+
+class _LibErrors(logging.Handler):
+    """Récupère les erreurs de l'extension d'écoute (sinon invisibles)."""
+    def __init__(self, stats):
+        super().__init__(logging.WARNING)
+        self.stats = stats
+
+    def emit(self, record):
+        try:
+            msg = record.getMessage()
+            if record.exc_info:
+                msg += f" ({record.exc_info[0].__name__}: {record.exc_info[1]})"
+            self.stats["lib_error"] = msg[:300]
+        except Exception:
+            pass
 
 
 class Speaker:
@@ -144,6 +178,8 @@ class VoiceSession:
         self.lock = threading.Lock()
         self.closed = False
         self.tasks: list[asyncio.Task] = []
+        self.stats = new_stats()
+        self.started = time.time()
 
     # appelé par voice_recv (thread de réception), un paquet de 20 ms à la fois
     def on_audio(self, user, data):
@@ -154,6 +190,7 @@ class VoiceSession:
         pcm = getattr(data, "pcm", None)
         if not pcm:
             return
+        self.stats["audio"] += 1
         now = time.monotonic()
         with self.lock:
             sp = self.speakers.get(user.id)
@@ -177,7 +214,10 @@ class VoiceSession:
                         done.append((self.members[uid], b"".join(sp.chunks), seconds))
                         del self.speakers[uid]
             for member, pcm, length in done:
-                if length >= MIN_SPEECH and not self.queue.full():
+                if length < MIN_SPEECH:
+                    self.stats["too_short"] += 1
+                elif not self.queue.full():
+                    self.stats["utterances"] += 1
                     self.queue.put_nowait((member, pcm))
 
     async def work(self):
@@ -192,10 +232,14 @@ class VoiceSession:
                         return ears.transcribe(audio)
                 text = (await asyncio.to_thread(hear)).strip()
                 if not text:
+                    self.stats["empty"] += 1
                     continue
+                self.stats["heard"] = (self.stats["heard"] + [f"{member.display_name} : {text}"])[-4:]
                 humans = [m for m in self.vc.channel.members if not m.bot]
                 if len(humans) > 1 and not WAKE.search(text):
+                    self.stats["not_called"] += 1
                     continue                       # à plusieurs : seulement quand on l'appelle
+                self.stats["answered"] += 1
                 if LEAVE.search(text):
                     await self.say("Ok, je vous laisse. À plus !")
                     await self.close()
@@ -208,6 +252,7 @@ class VoiceSession:
                         pass
                 await self.say(reply)
             except Exception as e:
+                self.stats["error"] = f"{type(e).__name__}: {e}"[:300]
                 if self.text_channel is not None:
                     try:
                         await self.text_channel.send(f"⚠️ Problème en vocal : {e}"[:1990])
@@ -237,6 +282,9 @@ class VoiceSession:
         self.closed = True
         for t in self.tasks:
             t.cancel()
+        h = getattr(self, "log_handler", None)
+        if h:
+            logging.getLogger("discord.ext.voice_recv").removeHandler(h)
         _sessions.pop(self.vc.guild.id, None)
         try:
             self.vc.stop_listening()
@@ -276,7 +324,10 @@ async def join(member, text_channel, answer) -> str:
     vc = await voice.channel.connect(cls=voice_recv.VoiceRecvClient, timeout=30, self_deaf=False)
     s = VoiceSession(None, vc, text_channel, answer)
     vc.listen(voice_recv.BasicSink(s.on_audio))
-    vc._reader.decryptor.decrypt_rtp = dave_decryptor(vc, vc._reader.decryptor.decrypt_rtp)
+    vc._reader.decryptor.decrypt_rtp = dave_decryptor(vc, vc._reader.decryptor.decrypt_rtp, s.stats)
+    handler = _LibErrors(s.stats)
+    logging.getLogger("discord.ext.voice_recv").addHandler(handler)
+    s.log_handler = handler
     s.tasks = [asyncio.create_task(s.watch()), asyncio.create_task(s.work())]
     _sessions[member.guild.id] = s
     alone = len([m for m in voice.channel.members if not m.bot]) <= 1
@@ -285,6 +336,38 @@ async def join(member, text_channel, answer) -> str:
     return (f"Je suis dans **{voice.channel.name}** 🎧 " +
             ("Parle-moi normalement." if alone else "À plusieurs, commencez vos phrases par « Atlas ».") +
             " Dis « !quitter » (ou « Atlas, quitte le vocal ») pour que je parte.")
+
+
+def diagnostic(guild) -> str:
+    """Ce qu'Atlas reçoit vraiment en vocal (pour comprendre quand il ne réagit pas)."""
+    s = _sessions.get(guild.id) if guild else None
+    if not s or s.closed:
+        return "Je ne suis pas en vocal. Tape `!vocal` (en étant toi-même en vocal), parle-moi, puis `!diag`."
+    st, vc = s.stats, s.vc
+    sess = getattr(getattr(vc, "_connection", None), "dave_session", None)
+    reader = getattr(vc, "_reader", None)
+    humans = [m.display_name for m in vc.channel.members if not m.bot] if vc.channel else []
+    lines = [
+        f"**Diagnostic vocal** (depuis {int(time.time() - s.started)} s, salon « {vc.channel.name if vc.channel else '?'} »)",
+        f"• Personnes : {', '.join(humans) or 'aucune'} → " + ("je réponds à tout" if len(humans) <= 1 else "il faut dire « Atlas »"),
+        f"• Chiffrement : mode `{getattr(vc, 'mode', '?')}`, DAVE " + (
+            f"actif (v{getattr(sess, 'protocol_version', '?')}, prêt : {getattr(sess, 'ready', '?')})" if sess else "inactif"),
+        f"• Paquets reçus : {st['rtp']} (silences {st['silence']}) · DAVE ok {st['dave_ok']} / échecs {st['dave_fail']}"
+        f" / sans DAVE {st['dave_off']} / inconnus {st['unknown_ssrc']}",
+        f"• Correspondances voix→personne : {len(getattr(vc, '_ssrc_to_id', {}))} · écoute active : "
+        f"{bool(reader and reader.is_listening())}",
+        f"• Son décodé : {st['audio']} morceaux · phrases : {st['utterances']} (trop courtes {st['too_short']})",
+        f"• Compris : {len(st['heard'])} · vides {st['empty']} · ignorées (pas « Atlas ») {st['not_called']}"
+        f" · réponses {st['answered']}",
+    ]
+    if st["heard"]:
+        lines.append("• Dernières phrases comprises : " + " | ".join(f"« {h} »" for h in st["heard"]))
+    for k, label in (("dave_error", "Erreur DAVE"), ("lib_error", "Erreur écoute"), ("error", "Erreur")):
+        if st[k]:
+            lines.append(f"• {label} : `{st[k]}`")
+    if reader and getattr(reader, "error", None):
+        lines.append(f"• Le lecteur audio s'est arrêté : `{reader.error}`")
+    return "\n".join(lines)[:1990]
 
 
 async def leave(guild) -> str:
