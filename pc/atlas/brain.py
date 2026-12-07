@@ -451,6 +451,9 @@ class Brain:
                                       "tools": tools, "tool_choice": "auto"})
                 if r.status_code == 401:
                     raise MistralError("Mistral refuse la clé API : vérifie MISTRAL_API_KEY dans le fichier .env.")
+                if r.status_code == 402:
+                    raise MistralError("Ton compte Mistral n'a pas d'offre active : sur console.mistral.ai, "
+                                       "active l'offre gratuite « Experiment » (partie Billing / Plans).")
                 if r.status_code == 429:
                     raise MistralError("Limite de l'offre gratuite de Mistral atteinte pour l'instant.")
                 if r.status_code >= 400:

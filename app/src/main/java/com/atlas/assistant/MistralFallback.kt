@@ -51,6 +51,7 @@ object MistralFallback {
             conn.outputStream.use { it.write(body.toString().toByteArray()) }
             val code = conn.responseCode
             if (code == 401) throw Failure("Mistral refuse la clé API : vérifie-la dans les réglages.")
+            if (code == 402) throw Failure("ton compte Mistral n'a pas d'offre active : active l'offre gratuite « Experiment » sur console.mistral.ai.")
             if (code == 429) throw Failure("limite de l'offre gratuite de Mistral atteinte pour l'instant.")
             if (code >= 400) throw Failure("Mistral a renvoyé une erreur ($code).")
             val json = JSONObject(conn.inputStream.bufferedReader().readText())
