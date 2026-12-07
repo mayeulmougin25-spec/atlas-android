@@ -104,6 +104,40 @@ def index():
     return FileResponse(WEB / "index.html")
 
 
+@app.get("/live")
+def live_page():
+    return FileResponse(WEB / "live.html")
+
+
+class LiveIn(BaseModel):
+    text: str = ""
+    spontaneous: bool = False
+
+
+@app.post("/api/live/open")
+def live_open(u: dict = Depends(admin)):
+    """Ouvre la petite fenêtre Atlas Live, toujours au premier plan."""
+    from . import live
+    ok = live.open_window(f"http://localhost:{config.PORT}/live")
+    return {"ok": ok}
+
+
+@app.post("/api/live/ask")
+def live_ask(body: LiveIn, u: dict = Depends(admin)):
+    from . import live
+    text = body.text.strip()
+    if not text and not body.spontaneous:
+        return {"text": ""}
+    return live.session(u["user"]).ask(text[:2000], body.spontaneous)
+
+
+@app.post("/api/live/stop")
+def live_stop(u: dict = Depends(admin)):
+    from . import live
+    live.stop(u["user"])
+    return {"ok": True}
+
+
 @app.get("/manifest.json")
 def manifest():
     return JSONResponse({

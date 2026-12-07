@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Atlas Live</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { --bg: #05080f; --panel: #0e192a; --cyan: #38bdf8; --red: #e11d2a; --text: #e2ecf7; --muted: #7b8ba1; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: radial-gradient(circle at 20% 0%, #0d2036, var(--bg) 70%); color: var(--text);
+    font: 14px/1.4 "Segoe UI", system-ui, sans-serif; overflow: hidden; user-select: none; }
+  .wrap { display: flex; flex-direction: column; height: 100%; padding: 12px 14px; gap: 8px; }
+  .top { display: flex; align-items: center; gap: 12px; }
+  .core { position: relative; width: 54px; height: 54px; flex: none; cursor: pointer; }
+  .core .ring { position: absolute; inset: 0; border-radius: 50%; border: 2px solid var(--cyan); background: rgba(56,189,248,.12); transition: transform .12s; }
+  .core img { position: absolute; inset: 8px; width: 38px; height: 38px; border-radius: 50%; background: #fff; padding: 3px; box-shadow: 0 0 12px rgba(56,189,248,.5); }
+  .core.listening .ring { animation: pulse 1.6s ease-in-out infinite; }
+  .core.looking .ring { border-color: #fff; background: rgba(255,255,255,.12); animation: pulse .6s ease-in-out infinite; }
+  .core.speaking .ring { animation: pulse .45s ease-in-out infinite; box-shadow: 0 0 18px rgba(56,189,248,.6); }
+  .core.paused .ring { border-color: var(--muted); background: transparent; }
+  @keyframes pulse { 50% { transform: scale(1.18); opacity: .6; } }
+  .title { flex: 1; min-width: 0; }
+  .brand { font-weight: 700; letter-spacing: .28em; font-size: 13px; color: var(--cyan); }
+  .brand span { color: var(--red); }
+  #state { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--cyan); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .btn { width: 34px; height: 34px; border-radius: 50%; border: 1px solid #1e3350; background: var(--panel); color: var(--text);
+    display: grid; place-items: center; cursor: pointer; flex: none; padding: 0; position: relative; }
+  .btn:hover { border-color: var(--cyan); }
+  .btn svg { width: 17px; height: 17px; }
+  .btn.stop { background: var(--red); border-color: var(--red); }
+  .btn small { position: absolute; bottom: -3px; right: -4px; font-size: 9px; background: var(--cyan); color: var(--bg); border-radius: 6px; padding: 0 3px; font-weight: 700; }
+  #heard { color: var(--muted); font-size: 12px; min-height: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #said { flex: 1; overflow-y: auto; font-size: 15px; line-height: 1.45; }
+  #said.error { color: #f87171; }
+  #said::-webkit-scrollbar { width: 4px; } #said::-webkit-scrollbar-thumb { background: #1e3350; border-radius: 2px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <div class="core" id="core" title="Touche pour m'interrompre ou me mettre en pause"><div class="ring"></div><img src="/assets/logo_emblem.png" alt=""></div>
+    <div class="title"><div class="brand">ATLAS <span>LIVE</span></div><div id="state">Démarrage…</div></div>
+    <button class="btn" id="comment" title=""></button>
+    <button class="btn stop" id="stop" title="Arrêter le Live"></button>
+  </div>
+  <div id="heard"></div>
+  <div id="said">Je me prépare…</div>
+</div>
+<script>
+const $ = (id) => document.getElementById(id);
+const SVG = (p) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`;
+const ICON_STOP = SVG('<rect x="6" y="6" width="12" height="12" rx="2"/>');
+const ICON_CHAT = SVG('<path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/>');
+const ICON_CHAT_OFF = SVG('<path d="M20.5 14.9A9 9 0 0 0 9.1 3.5"/><path d="m2 2 20 20"/><path d="M5.6 5.6C3 8.3 2.2 12.5 4 16l-2 6 6-2c3.4 1.8 7.6 1.1 10.3-1.7"/>');
+$("stop").innerHTML = ICON_STOP;
+
+const SESSION = localStorage.getItem("atlas_session") || "";
+async function api(path, body) {
+  const res = await fetch(path, { method: "POST", headers: { "X-Atlas-Session": SESSION, "Content-Type": "application/json" },
+    body: JSON.stringify(body || {}) });
+  if (!res.ok) throw new Error(res.status === 401 ? "Ouvre d'abord Atlas et connecte-toi." : "Erreur " + res.status);
+  return res.json();
+}
+
+// ---------- États ----------
+let mode = "starting", busy = false, speaking = false, lastActivity = Date.now();
+const LABELS = { starting: "Démarrage…", listening: "Je t'écoute et je regarde", looking: "Je regarde ton écran…",
+  speaking: "Je parle · touche le noyau pour couper", paused: "En pause · touche le noyau" };
+function setMode(m) { mode = m; $("core").className = "core " + m; $("state").textContent = LABELS[m]; }
+function show(text, error) { $("said").textContent = text; $("said").className = error ? "error" : ""; $("said").scrollTop = 0; }
+
+// ---------- Commentaires spontanés : jamais / toutes les 30 s / toutes les 60 s ----------
+const PERIODS = [0, 30, 60];
+let period = +(localStorage.getItem("atlas_live_period") ?? 30);
+function drawComment() {
+  $("comment").innerHTML = (period ? ICON_CHAT : ICON_CHAT_OFF) + (period ? `<small>${period}s</small>` : "");
+  $("comment").title = period ? `Atlas commente de lui-même toutes les ${period} s environ (touche pour changer)` : "Atlas ne commente que si tu lui parles (touche pour changer)";
+}
+$("comment").onclick = () => { period = PERIODS[(PERIODS.indexOf(period) + 1) % PERIODS.length]; localStorage.setItem("atlas_live_period", period); drawComment(); };
+drawComment();
+setInterval(() => {
+  if (!period || busy || speaking || mode === "paused" || mode === "starting") return;
+  if (Date.now() - lastActivity >= period * 1000) ask("", true);
+}, 3000);
+
+// ---------- Voix : Atlas parle ----------
+function frenchVoice() {
+  const vs = speechSynthesis.getVoices().filter(v => v.lang.startsWith("fr"));
+  return vs.find(v => /natural|online/i.test(v.name)) || vs[0] || null;
+}
+function say(text, then) {
+  stopRec();
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = "fr-FR"; u.rate = 1.07; u.voice = frenchVoice();
+  speaking = true; setMode("speaking");
+  u.onend = u.onerror = () => { speaking = false; lastActivity = Date.now(); if (mode === "speaking") (then || listen)(); };
+  speechSynthesis.speak(u);
+}
+
+// ---------- Voix : Atlas écoute en continu ----------
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let rec = null;
+function listen() {
+  if (!SR) { show("Ce navigateur ne gère pas la reconnaissance vocale : utilise Edge ou Chrome.", true); return setMode("paused"); }
+  setMode("listening");
+  if (rec) return;
+  rec = new SR();
+  rec.lang = "fr-FR"; rec.continuous = true; rec.interimResults = true;
+  rec.onresult = (e) => {
+    const r = e.results[e.results.length - 1];
+    const t = r[0].transcript.trim();
+    if (!t) return;
+    $("heard").textContent = "« " + t + " »";
+    lastActivity = Date.now();
+    if (r.isFinal) ask(t, false);
+  };
+  rec.onerror = (e) => { if (e.error === "not-allowed") { show("Le micro est bloqué : autorise-le pour Atlas.", true); setMode("paused"); } };
+  rec.onend = () => { rec = null; if (mode === "listening" && !busy) setTimeout(() => mode === "listening" && listen(), 250); };
+  try { rec.start(); } catch { rec = null; }
+}
+function stopRec() { if (rec) { const r = rec; rec = null; try { r.abort(); } catch {} } }
+
+// ---------- Questions ----------
+async function ask(text, spontaneous) {
+  if (busy) return;
+  busy = true; lastActivity = Date.now();
+  if (!spontaneous) { stopRec(); setMode("looking"); }
+  try {
+    const r = await api("/api/live/ask", { text, spontaneous });
+    if (spontaneous && !r.text) return;                    // rien d'intéressant à dire
+    if (spontaneous && (mode !== "listening" || speaking)) return;   // il parle ou a mis en pause
+    show(r.text, r.error);
+    if (spontaneous) $("heard").textContent = "";
+    say(r.text);
+  } catch (e) {
+    show(e.message, true);
+    if (!spontaneous) listen();
+  } finally {
+    busy = false; lastActivity = Date.now();
+    if (mode === "looking") listen();
+  }
+}
+
+// ---------- Boutons ----------
+$("core").onclick = () => {
+  if (mode === "speaking") { speechSynthesis.cancel(); speaking = false; listen(); }
+  else if (mode === "listening") { stopRec(); setMode("paused"); }
+  else if (mode === "paused") listen();
+};
+function end() {
+  fetch("/api/live/stop", { method: "POST", keepalive: true, headers: { "X-Atlas-Session": SESSION } });
+}
+$("stop").onclick = () => {
+  stopRec(); speechSynthesis.cancel(); setMode("paused"); end();
+  show("Live terminé. La conversation est dans ton historique. Tu peux fermer cette fenêtre.");
+  window.close();
+};
+window.addEventListener("pagehide", end);
+
+// ---------- Démarrage ----------
+speechSynthesis.getVoices();
+setTimeout(() => { show("Je regarde ton écran. Parle-moi quand tu veux."); say("Je regarde ton écran. Parle-moi quand tu veux."); }, 400);
+</script>
+</body>
+</html>
