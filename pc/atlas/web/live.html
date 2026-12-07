@@ -115,7 +115,7 @@ function listen() {
     lastActivity = Date.now();
     if (r.isFinal) ask(t, false);
   };
-  rec.onerror = (e) => { if (e.error === "not-allowed") { show("Le micro est bloqué : autorise-le pour Atlas.", true); setMode("paused"); } };
+  rec.onerror = (e) => { if (e.error === "not-allowed") { show("Micro bloqué. Va dans Edge sur edge://settings/content/microphone, autorise localhost:8765, puis rouvre le Live. Vérifie aussi dans Windows : Paramètres > Confidentialité > Microphone.", true); setMode("paused"); } };
   rec.onend = () => { rec = null; if (mode === "listening" && !busy) setTimeout(() => mode === "listening" && listen(), 250); };
   try { rec.start(); } catch { rec = null; }
 }

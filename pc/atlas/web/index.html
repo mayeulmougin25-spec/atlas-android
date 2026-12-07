@@ -884,7 +884,7 @@ function listenOnce() {
     if (e.results[e.results.length - 1].isFinal) { input.value = ""; send(t, true); }
   };
   rec.onend = () => { $("mic").classList.remove("rec"); if (!busy) setState("", "En ligne"); };
-  rec.onerror = (e) => { if (e.error === "not-allowed") addMessage("atlas", "Accès au micro refusé par le navigateur.", { error: true }); };
+  rec.onerror = (e) => { if (e.error === "not-allowed") addMessage("atlas", "Accès au micro refusé. Dans Edge, ouvre edge://settings/content/microphone et autorise localhost:8765 ; vérifie aussi Windows : Paramètres > Confidentialité et sécurité > Microphone.", { error: true }); };
   rec.start();
 }
 $("mic").onclick = listenOnce;
