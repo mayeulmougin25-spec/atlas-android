@@ -76,6 +76,12 @@
             </intent-filter>
         </activity>
 
+        <!-- Projets et Atlas Code (le travail est fait par le PC) -->
+        <activity
+            android:name=".ProjectsActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+
         <!-- Atlas Live : caméra + conversation vocale continue -->
         <activity
             android:name=".LiveActivity"

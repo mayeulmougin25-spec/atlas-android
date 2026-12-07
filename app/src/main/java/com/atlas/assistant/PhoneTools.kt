@@ -454,6 +454,43 @@ class PhoneTools(private val ctx: Context, private val prefs: Prefs) {
         }
     }
 
+    class PcError(message: String) : Exception(message)
+
+    /** Appel simple à l'API d'Atlas sur le PC (projets, Atlas Code…). Renvoie le texte JSON. */
+    fun pcApi(method: String, path: String, body: JSONObject? = null, readTimeout: Int = 30000): String {
+        if (prefs.pcUrl.isBlank()) throw PcError("L'adresse du PC n'est pas configurée dans les réglages d'Atlas.")
+        val session = pcSessionOrNull()
+            ?: throw PcError("Ce téléphone n'est pas lié au PC : sur le PC, ta photo > « Lier un appareil », puis tape le code dans les réglages.")
+        val conn = URL(prefs.pcUrl + path).openConnection() as HttpURLConnection
+        try {
+            conn.requestMethod = method
+            conn.connectTimeout = 5000
+            conn.readTimeout = readTimeout
+            conn.setRequestProperty("X-Atlas-Session", session)
+            if (body != null) {
+                conn.doOutput = true
+                conn.setRequestProperty("Content-Type", "application/json")
+                conn.outputStream.use { it.write(body.toString().toByteArray()) }
+            }
+            val code = conn.responseCode
+            if (code == 401) { prefs.pcSession = ""; throw PcError("Le PC ne reconnaît plus ce téléphone : refais la liaison.") }
+            if (code >= 400) {
+                val err = conn.errorStream?.bufferedReader()?.readText().orEmpty()
+                val detail = runCatching { JSONObject(err).optString("detail") }.getOrNull().orEmpty().ifBlank { err.take(160) }
+                throw PcError("Le PC a refusé ($code) : $detail")
+            }
+            return conn.inputStream.bufferedReader().readText()
+        } catch (e: PcError) {
+            throw e
+        } catch (e: java.net.SocketTimeoutException) {
+            throw PcError("Le PC met trop de temps à répondre. Le travail continue peut-être sur le PC.")
+        } catch (e: java.io.IOException) {
+            throw PcError("Le PC ne répond pas : il est éteint, en veille, ou Tailscale est coupé.")
+        } finally {
+            conn.disconnect()
+        }
+    }
+
     data class FreeAnswer(val text: String, val engine: String)
 
     /** Question simple pour les modèles gratuits du PC. null si le PC ne répond pas

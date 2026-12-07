@@ -293,6 +293,15 @@ class MainActivity : Activity() {
         drawer.addView(top)
 
         drawer.addView(drawerItem(R.drawable.ic_plus, "Nouvelle conversation", highlight = true) { newConversation() })
+        drawer.addView(drawerItem(R.drawable.ic_folder, "Projets") {
+            openDrawer(false); startActivity(Intent(this, ProjectsActivity::class.java).putExtra("kind", "chat"))
+        })
+        drawer.addView(drawerItem(R.drawable.ic_code, "Atlas Code") {
+            openDrawer(false); startActivity(Intent(this, ProjectsActivity::class.java).putExtra("kind", "code"))
+        })
+        drawer.addView(TextView(this).apply {
+            text = "Récents"; setTextColor(MUTED); textSize = 12f; setPadding(dp(20), dp(10), 0, dp(2))
+        })
 
         drawerList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(8), 0, dp(8), dp(8)) }
         drawer.addView(ScrollView(this).apply { addView(drawerList) }, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
