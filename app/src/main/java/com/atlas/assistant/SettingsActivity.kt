@@ -92,6 +92,14 @@ class SettingsActivity : Activity() {
             "Au premier lancement, il télécharge un petit modèle vocal (environ 40 Mo).")
         button("Empêcher le téléphone d'endormir Atlas") { askBatteryExemption() }
         note("Samsung : Paramètres > Batterie > Limites d'utilisation en arrière-plan > Applis jamais en veille > ajoute Atlas.")
+        col.addView(Switch(this).apply {
+            text = "Petite fenêtre par-dessus l'appli en cours (comme l'Assistant Google)"
+            setTextColor(TEXT); isChecked = prefs.compactAssist
+            setPadding(0, dp(10), 0, dp(6))
+            setOnCheckedChangeListener { _, on -> prefs.compactAssist = on }
+        })
+        note("Quand tu appelles Atlas (mot « Atlas » ou bouton latéral), il s'affiche en bas de l'écran " +
+            "sans quitter ce que tu fais. Décoche pour ouvrir l'appli complète.")
         voiceSection()
 
         section("5. Relier ton PC (facultatif)")

@@ -33,6 +33,11 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("wake_word", false)
         set(v) = sp.edit().putBoolean("wake_word", v).apply()
 
+    /** Quand on appelle Atlas : petite fenêtre par-dessus l'appli en cours (comme Google). */
+    var compactAssist: Boolean
+        get() = sp.getBoolean("compact_assist", true)
+        set(v) = sp.edit().putBoolean("compact_assist", v).apply()
+
     /** Sensibilité du mot « Atlas » : 0 = faible (défaut), 1 = normale, 2 = forte. */
     var wakeSensitivity: Int
         get() = sp.getInt("wake_sensitivity", 0)

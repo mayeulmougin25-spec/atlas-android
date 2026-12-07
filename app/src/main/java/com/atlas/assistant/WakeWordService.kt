@@ -396,11 +396,7 @@ class WakeWordService : Service(), AtlasSession.MicGate {
         pause()
         // Si possible on affiche Atlas à l'écran, sinon on écoute en arrière-plan
         if (Settings.canDrawOverlays(this) && runCatching {
-            startActivity(
-                Intent(this, MainActivity::class.java)
-                    .putExtra(MainActivity.EXTRA_LISTEN, true)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-            )
+            startActivity(AssistActivity.intent(this))
         }.isSuccess) {
             // Atlas s'affiche et écoute
         } else {

@@ -29,9 +29,7 @@ class AtlasSessionService : VoiceInteractionSessionService() {
 class AtlasVoiceSession(context: Context) : VoiceInteractionSession(context) {
     override fun onShow(args: Bundle?, showFlags: Int) {
         super.onShow(args, showFlags)
-        val intent = Intent(context, MainActivity::class.java)
-            .putExtra(MainActivity.EXTRA_LISTEN, true)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        val intent = com.atlas.assistant.AssistActivity.intent(context)
         if (Build.VERSION.SDK_INT >= 29) startAssistantActivity(intent) else context.startActivity(intent)
         hide()
     }

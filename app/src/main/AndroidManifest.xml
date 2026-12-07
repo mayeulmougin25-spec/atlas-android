@@ -50,6 +50,17 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+        </activity>
+
+        <!-- Petite fenêtre en bas de l'écran (comme l'Assistant Google) -->
+        <activity
+            android:name=".AssistActivity"
+            android:exported="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar"
+            android:taskAffinity="com.atlas.assistant.assist"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTask"
+            android:windowSoftInputMode="adjustResize">
             <!-- Appui long sur le bouton d'accueil / bouton latéral -->
             <intent-filter>
                 <action android:name="android.intent.action.ASSIST" />
