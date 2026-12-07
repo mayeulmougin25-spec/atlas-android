@@ -62,6 +62,8 @@ object AtlasSession {
     @Volatile private var syncQueued = false
     /** Augmente à chaque fois que la synchro avec le PC a changé quelque chose. */
     @Volatile var syncVersion = 0
+    /** Change quand la conversation affichée a été rechargée depuis le PC. */
+    @Volatile var convVersion = 0
         private set
 
     /** Rapport complet du dernier plantage (copié par un appui long). */
@@ -187,6 +189,7 @@ object AtlasSession {
             if (currentId in r.changed) {
                 val loaded = history.load(currentId)
                 entries.clear(); entries += loaded
+                convVersion++
                 runCatching { brain.restore(loaded.filter { !it.error }.map { it.fromUser to it.text }) }
             }
         }

@@ -105,6 +105,8 @@
   #core.speaking .r3 { animation-duration: .6s; }
   @keyframes spin { to { transform: rotate(360deg); } }
   @keyframes breathe { 50% { transform: scale(.9); } }
+  @keyframes blink { 50% { opacity: 0; } }
+  .caret { display: inline-block; width: .5em; height: 1em; margin-left: 2px; vertical-align: -.12em; border-radius: 2px; background: var(--cyan); animation: blink .8s step-end infinite; }
   #state { margin-top: 10px; font-size: 12px; letter-spacing: .3em; text-transform: uppercase; color: var(--muted); min-height: 18px; }
 
   /* --- Conversation : colonne centrée, Atlas sans bulle, toi en bulle à droite --- */
@@ -562,6 +564,7 @@ function updateCompact() {
 }
 
 function addMessage(who, text, extra = {}) {
+  finishTyping?.();
   const row = document.createElement("div");
   row.className = `msg ${who}` + (extra.error ? " error" : "");
   if (extra.attachments?.length) {
@@ -576,6 +579,7 @@ function addMessage(who, text, extra = {}) {
   b.className = "bubble";
   if (who === "atlas") { b.classList.add("md"); b.innerHTML = markdown(text); }
   else b.textContent = text;
+  const typing = who === "atlas" && extra.typing && !extra.error && text && text.length > 1;
   if (extra.actions?.length) {
     b.insertAdjacentHTML("beforeend", `<div class="meta">${ic("tool")} ${extra.actions.map(a => `<code title="${esc(a)}">${esc(a.length > 70 ? a.slice(0, 67) + "…" : a)}</code>`).join(" · ")}</div>`);
   }
@@ -609,8 +613,48 @@ function addMessage(who, text, extra = {}) {
   }
   log.appendChild(row);
   updateCompact();
+  if (typing) typeOut(row, b, text);
   log.scrollTop = log.scrollHeight;
   return row;
+}
+
+// Les lettres défilent comme sur ChatGPT ; le reste (actions, fichiers…) apparaît à la fin.
+let finishTyping = null;
+function typeOut(row, b, text) {
+  finishTyping?.();
+  const extras = [...b.children].filter(c => c.classList.contains("meta") || c.classList.contains("confirm-box"));
+  const after = [...row.children].filter(c => c !== b);
+  extras.forEach(e => e.remove());
+  after.forEach(e => e.style.display = "none");
+  const target = document.createElement("div");
+  b.innerHTML = ""; b.appendChild(target);
+  let n = 0, done = false;
+  const step = Math.max(2, Math.ceil(text.length / 240));   // ~4 s au plus, même pour un long texte
+  const end = () => {
+    if (done) return; done = true; finishTyping = null;
+    b.innerHTML = markdown(text); extras.forEach(e => b.appendChild(e));
+    after.forEach(e => e.style.display = "");
+    log.scrollTop = log.scrollHeight;
+  };
+  finishTyping = end;
+  const tick = () => {
+    if (done) return;
+    n += step;
+    // on avance jusqu'à la fin du mot pour éviter les bouts de balises markdown
+    while (n < text.length && /[*_`\[\]()#]/.test(text[n])) n++;
+    if (n >= text.length) return end();
+    const nearBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
+    let part = text.slice(0, n).replace(/[*_`#]+$/, "");
+    if ((part.match(/\*\*/g) || []).length % 2) part += "**";       // gras pas encore refermé
+    if ((part.match(/```/g) || []).length % 2) part += "\n```";      // bloc de code en cours
+    target.innerHTML = markdown(part);
+    let el = target;
+    while (el.lastElementChild && /^(UL|OL|LI|P|BLOCKQUOTE|DIV|PRE|CODE|H\d)$/.test(el.lastElementChild.tagName)) el = el.lastElementChild;
+    el.insertAdjacentHTML("beforeend", '<span class="caret"></span>');
+    if (nearBottom) log.scrollTop = log.scrollHeight;
+    setTimeout(tick, 16);
+  };
+  tick();
 }
 
 function outputs(files) {
@@ -702,7 +746,7 @@ async function handleReply(call, viaVoice) {
   busy = true; setState("thinking", "Réflexion…");
   try {
     const r = await call();
-    addMessage("atlas", r.text, r);
+    addMessage("atlas", r.text, { ...r, typing: true });
     shownUpdated = Date.now() / 1000 + 2;
     refreshStatus(); loadConversations();
     if (viaVoice || (voiceOn && r.text.length < 400)) speak(r.text);
@@ -751,6 +795,7 @@ async function loadConversations() {
 }
 let shownId = "", shownUpdated = 0, lastListSig = "";
 function showConversation(conv) {
+  finishTyping?.();
   shownId = conv.id || ""; shownUpdated = conv.updated || Date.now() / 1000;
   log.innerHTML = "";
   for (const m of conv.messages) addMessage(m.role === "user" ? "user" : "atlas", m.text, m);

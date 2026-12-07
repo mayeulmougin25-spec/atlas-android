@@ -531,10 +531,19 @@ class MainActivity : Activity() {
         mic.imageTintList = android.content.res.ColorStateList.valueOf(if (s == State.LISTENING) BG else TEXT)
 
         // On ne reconstruit la conversation que si elle a changé (pas à chaque mot entendu)
-        val key = AtlasSession.currentId + "|" + AtlasSession.syncVersion + "|" + AtlasSession.entries.size + "|" +
+        val key = AtlasSession.currentId + "|" + AtlasSession.convVersion + "|" + AtlasSession.entries.size + "|" +
             AtlasSession.entries.count { it.answered }
         if (key == renderedKey) return
         renderedKey = key
+        // Nouvelle réponse d'Atlas dans la même conversation : ses lettres défileront
+        val lastEntry = AtlasSession.entries.lastOrNull()
+        val fresh = lastEntry != null && !lastEntry.fromUser && !lastEntry.error && lastEntry.confirmId == null &&
+            AtlasSession.currentId == typedConv && AtlasSession.convVersion == typedSync &&
+            AtlasSession.entries.size > typedCount && lastEntry.text.length > 1
+        typedConv = AtlasSession.currentId; typedSync = AtlasSession.convVersion; typedCount = AtlasSession.entries.size
+        stopTyping()
+        var typingView: TextView? = null
+        val hiddenAfter = mutableListOf<View>()
         log.removeAllViews()
         if (AtlasSession.entries.isEmpty()) log.addView(welcome())
         for (e in AtlasSession.entries) {
@@ -546,7 +555,9 @@ class MainActivity : Activity() {
                     true
                 }
                 log.addView(b)
+                if (fresh && e === lastEntry) typingView = (b as? LinearLayout)?.getChildAt(1) as? TextView
             }
+            val firstExtra = log.childCount
             for (img in e.images) imageView(img)?.let { log.addView(it) }
             if (e.actions.isNotEmpty()) {
                 log.addView(TextView(this).apply {
@@ -565,8 +576,52 @@ class MainActivity : Activity() {
                 })
             }
             if (e.confirmId != null && !e.answered) log.addView(confirmRow(e))
+            if (fresh && e === lastEntry) for (i in firstExtra until log.childCount) hiddenAfter += log.getChildAt(i)
         }
+        typingView?.let { typeOut(it, lastEntry!!.text, hiddenAfter) }
         scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
+    }
+
+    private var typedConv = ""
+    private var typedSync = -1
+    private var typedCount = Int.MAX_VALUE
+    private var typing: Runnable? = null
+    private val typingHandler = android.os.Handler(android.os.Looper.getMainLooper())
+
+    private fun stopTyping() {
+        typing?.let { typingHandler.removeCallbacks(it); it.run() }
+        typing = null
+    }
+
+    /** Les lettres de la réponse défilent, comme sur ChatGPT ; le reste apparaît à la fin. */
+    private fun typeOut(view: TextView, text: String, after: List<View>) {
+        after.forEach { it.visibility = View.GONE }
+        val step = maxOf(2, (text.length + 239) / 240)   // ~4 s au plus, même pour un long texte
+        var n = 0
+        var done = false
+        val finish = Runnable {
+            if (!done) {
+                done = true
+                view.text = text
+                after.forEach { it.visibility = View.VISIBLE }
+                scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
+            }
+        }
+        val tick = object : Runnable {
+            override fun run() {
+                if (done) return
+                n += step
+                if (n >= text.length) { typing = null; finish.run(); return }
+                if (n > 0 && Character.isHighSurrogate(text[n - 1])) n++   // ne pas couper un emoji
+                view.text = text.substring(0, n) + " ▍"
+                val child = scroll.getChildAt(0)
+                if (child != null && child.bottom - (scroll.scrollY + scroll.height) < dp(120)) scroll.scrollTo(0, child.bottom)
+                typingHandler.postDelayed(this, 16)
+            }
+        }
+        typing = finish
+        view.text = ""
+        typingHandler.post(tick)
     }
 
     private fun copy(text: String) {
