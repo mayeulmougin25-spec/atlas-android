@@ -13,6 +13,7 @@ import time
 import uuid
 
 import json
+import re
 from pathlib import Path
 
 import anthropic
@@ -52,6 +53,28 @@ def _mistral_problem(e: Exception) -> str:
     if isinstance(e, httpx.HTTPError):
         return "Impossible de joindre Mistral : vérifie la connexion internet du PC."
     return f"Mistral ne répond pas : {str(e)[:200]}"
+
+
+# Demandes « complexes » : on les confie directement à Claude (payant mais bien meilleur).
+# Tout le reste passe d'abord par les modèles gratuits du PC (qwen2.5, puis Mistral).
+COMPLEX = re.compile(
+    r"\b(code|coder|programme|programmer|script|python|javascript|html|css|bug|débug\w*|algorithme"
+    r"|excel|tableur|tableau|word|document|pdf|présentation|powerpoint|diaporama|rapport|dissertation"
+    r"|rédige\w*|rédaction|lettre de motivation|cv|analyse\w*|compar\w+|en détail|détaillé\w*"
+    r"|résume\w*|résumé|tradui\w+|traduction|e-?mails?|mails?|gmail|boîte de réception|drive"
+    r"|actualités?|news|météo|internet|web|en ligne|dernières? nouvelles|prix|combien coûte"
+    r"|qui a gagné|score|bourse|claude|réfléchis|calcule\w*|équation\w*|maths?|mathématiques"
+    r"|exercice\w*|devoirs?|plan de|stratégie)\b", re.IGNORECASE)
+
+
+def complexity(text: str, has_files: bool) -> str | None:
+    """Raison pour laquelle la demande mérite Claude, ou None si un modèle gratuit suffit."""
+    if has_files:
+        return "fichier joint"
+    if len(text) > 500:
+        return "long texte"
+    m = COMPLEX.search(text or "")
+    return f"« {m.group(0)} »" if m else None
 
 
 ENGINE_NAMES = {"claude": "Claude", "mistral": "Mistral", "local": "Le modèle local"}
@@ -144,6 +167,7 @@ class Brain:
         self.user = user    # "admin" ou "invite-xxxx" (un par appareil invité)
         self.role = role    # admin | guest
         self.forced_engine: str | None = None  # choix fait dans l'interface
+        self.complex: str | None = None        # la demande en cours mérite-t-elle Claude ?
         self.new_conversation()
 
     # ------------------------------------------------------------------ #
@@ -189,14 +213,16 @@ class Brain:
         return self.chain()[0]
 
     def chain(self) -> list[str]:
-        """Ordre des cerveaux en mode auto : Claude, puis Mistral, puis Ollama (ceux qui sont configurés)."""
-        order = []
-        if config.has_claude_credentials():
-            order.append("claude")
+        """Ordre des cerveaux en mode auto.
+        Demande simple : qwen2.5 (gratuit), puis Mistral (gratuit), puis Claude (payant).
+        Demande complexe : Claude d'abord, puis les gratuits en secours."""
+        free = ["local"]
         if config.MISTRAL_API_KEY or config.MISTRAL_LOCAL_MODEL:
-            order.append("mistral")
-        order.append("local")
-        return order
+            free.append("mistral")
+        paid = ["claude"] if config.has_claude_credentials() else []
+        if not config.PRIORITY_FREE:
+            return paid + free[::-1]
+        return paid + free[::-1] if self.complex else free + paid
 
     # ------------------------------------------------------------------ #
     #  Points d'entrée utilisés par le serveur
@@ -215,7 +241,26 @@ class Brain:
             self._remember("user", text, attachments=descs)
             names = ", ".join(d["name"] for d in descs)
             self.transcript.append(("user", text + (f"\n[Pièces jointes : {names}]" if names else "")))
+            self.complex = complexity(text, bool(self.turn_files))
             return self._run(self.choose_engine())
+
+    def redo(self, engine: str) -> dict:
+        """« Demander à Claude » : refait la dernière réponse avec un autre cerveau."""
+        with self.lock:
+            self.pending = None
+            while self.conv["messages"] and self.conv["messages"][-1]["role"] == "assistant":
+                self.conv["messages"].pop()
+            while self.transcript and self.transcript[-1][0] == "assistant":
+                self.transcript.pop()
+            if not self.transcript:
+                return {"text": "Il n'y a rien à refaire.", "actions": [], "files": [], "error": True}
+            history.save(self.conv)
+            take_produced()
+            CURRENT["role"] = self.role
+            self.turn_files = [f for f in self.turn_files if attachments.find(f)]
+            self.native_engine = None
+            self.complex = "demandé"
+            return self._run(engine)
 
     def confirm(self, confirm_id: str, approved: bool) -> dict:
         with self.lock:
@@ -287,7 +332,7 @@ class Brain:
         text = text.strip() or "C'est fait."
         files = take_produced()
         self.transcript.append(("assistant", text + "".join(f"\n[Fichier créé : {f['name']}]" for f in files)))
-        self._remember("assistant", text, actions=actions, files=files)
+        self._remember("assistant", text, actions=actions, files=files, engine=engine)
         return {"text": text, "engine": engine, "actions": actions, "files": files,
                 "conversation_id": self.conv["id"]}
 

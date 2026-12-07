@@ -333,6 +333,14 @@ def set_mistral_key(body: MistralKeyIn, u: dict = Depends(admin)):
     return {"ok": True, "mistral_ready": bool(key)}
 
 
+@app.post("/api/retry")
+def retry(body: EngineIn, u: dict = Depends(user)):
+    """Refait la dernière réponse avec le cerveau choisi (bouton « Demander à Claude »)."""
+    if body.engine not in ("claude", "mistral", "local"):
+        raise HTTPException(400, "Choix possibles : claude, mistral, local")
+    return brain_for(u).redo(body.engine)
+
+
 @app.post("/api/engine")
 def set_engine(body: EngineIn, u: dict = Depends(user)):
     if body.engine not in ("auto", "claude", "mistral", "local"):

@@ -29,6 +29,9 @@ for _var in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"):
 # "local"  : toujours le modèle local (Ollama)
 # En "auto", l'ordre de secours est : Claude -> Mistral -> Ollama.
 MODE = os.getenv("ATLAS_MODE", "auto").lower()
+# En mode auto : 1 = les modèles gratuits du PC d'abord (Claude seulement pour les demandes
+# complexes ou en dernier secours) ; 0 = Claude d'abord pour tout.
+PRIORITY_FREE = os.getenv("ATLAS_PRIORITY_FREE", "1") != "0"
 
 CLAUDE_MODEL = os.getenv("ATLAS_CLAUDE_MODEL", "claude-opus-5-5")
 # low = réponses rapides (idéal pour la voix), medium/high = réfléchit davantage

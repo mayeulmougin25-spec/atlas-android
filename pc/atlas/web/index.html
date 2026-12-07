@@ -121,6 +121,8 @@
   .actions { display: flex; gap: 2px; margin-top: 6px; opacity: 0; transition: opacity .15s; }
   .msg:hover .actions, .msg.atlas:last-child .actions { opacity: 1; }
   .actions button { display: inline-flex; align-items: center; gap: 5px; background: none; border: none; color: var(--muted); cursor: pointer; border-radius: 7px; padding: 4px 7px; font-size: 13px; }
+  .engine-tag { font-size: 11.5px; color: var(--muted); border: 1px solid var(--line); border-radius: 99px; padding: 2px 9px; margin-right: 4px; align-self: center; }
+  .actions .retry { color: var(--cyan-soft); }
   .actions button:hover { background: rgba(56,189,248,.1); color: var(--text); }
   .meta { font-size: 11.5px; color: var(--muted); margin-top: 6px; }
   .meta code { color: var(--cyan-soft); font-size: 11px; background: none; padding: 0; }
@@ -268,7 +270,7 @@
       <span class="hdr-brand"><span class="emblem-badge"><img src="/assets/logo_emblem.png" alt=""></span></span>
       <span class="model">
         <select id="engine" title="Cerveau utilisé">
-          <option value="auto">Atlas · Auto</option>
+          <option value="auto">Atlas · Auto (gratuit d'abord)</option>
           <option value="claude">Atlas · Claude</option>
           <option value="mistral">Atlas · Mistral</option>
           <option value="local">Atlas · Local</option>
@@ -578,11 +580,26 @@ function addMessage(who, text, extra = {}) {
   if (extra.files?.length) row.appendChild(outputs(extra.files));
   if (who === "atlas" && text) {
     const bar = document.createElement("div"); bar.className = "actions";
+    log.querySelectorAll(".retry").forEach(b => b.remove());  // seule la dernière réponse peut être refaite
     const cp = document.createElement("button"); cp.innerHTML = ic("copy") + "Copier"; cp.title = "Copier la réponse";
     cp.onclick = () => { navigator.clipboard?.writeText(text); cp.innerHTML = ic("check") + "Copié"; setTimeout(() => cp.innerHTML = ic("copy") + "Copier", 1500); };
     const sp = document.createElement("button"); sp.innerHTML = ic("volume") + "Lire"; sp.title = "Lire à voix haute";
     sp.onclick = () => speak(text);
-    bar.append(cp, sp); row.appendChild(bar);
+    bar.append(cp, sp);
+    // Réponse d'un modèle gratuit du PC : on l'indique, et on propose de la refaire avec Claude
+    if (extra.engine && extra.engine !== "claude") {
+      const who = extra.engine === "mistral" ? (STATUS.mistral_model || "Mistral") : (STATUS.local_model || "modèle local");
+      const tag = document.createElement("span"); tag.className = "engine-tag";
+      tag.textContent = `Gratuit · ${who}`;
+      bar.prepend(tag);
+      if (!extra.error && STATUS.claude_ready !== false) {
+        const rb = document.createElement("button"); rb.className = "retry";
+        rb.innerHTML = ic("refresh") + "Demander à Claude"; rb.title = "Refaire cette réponse avec Claude (payant, plus intelligent)";
+        rb.onclick = () => { if (busy) return; row.remove(); handleReply(() => api("/api/retry", { engine: "claude" }), false); };
+        bar.append(rb);
+      }
+    }
+    row.appendChild(bar);
   }
   log.appendChild(row);
   updateCompact();
@@ -837,8 +854,9 @@ function toggleWake() {
 $("wake-btn").onclick = toggleWake;
 
 // ---------- Réglages et état ----------
+let STATUS = {};
 async function refreshStatus() {
-  const s = await api("/api/status");
+  const s = STATUS = await api("/api/status");
   $("engine").value = s.mode;
   const names = { claude: `Claude · ${s.claude_model}`, mistral: `Mistral · ${s.mistral_model}`, local: `Local · ${s.local_model}` };
   $("engine-badge").textContent = names[s.engine] || s.engine;
