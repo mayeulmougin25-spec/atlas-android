@@ -72,6 +72,8 @@ class AtlasBrain(
     callerOverride: ClaudeCaller? = null,
 ) {
     private val history = mutableListOf<BetaMessageParam>()
+    /** La même conversation en texte seul : sert à la reconstruire si l'historique complet est refusé. */
+    private val transcript = mutableListOf<Pair<Boolean, String>>()
     private var pending: Pending? = null
     /** Taille de l'historique au début du tour en cours (pour annuler proprement en cas d'erreur). */
     private var turnStart = 0
@@ -93,6 +95,7 @@ class AtlasBrain(
     @Synchronized
     fun reset() {
         history.clear()
+        transcript.clear()
         pending = null
     }
 
@@ -103,6 +106,7 @@ class AtlasBrain(
     @Synchronized
     fun restore(turns: List<Pair<Boolean, String>>) {
         history.clear()
+        transcript.clear()
         pending = null
         val merged = mutableListOf<Pair<Boolean, String>>()
         for ((user, text) in turns) {
@@ -115,6 +119,7 @@ class AtlasBrain(
         if (merged.lastOrNull()?.first == true) merged.removeAt(merged.lastIndex)
         merged.takeLast(MAX_RESTORED).dropWhile { !it.first }.forEach { (user, text) ->
             history += if (user) BetaMessageParam.ofUser(text) else BetaMessageParam.ofAssistant(text)
+            transcript += user to text
         }
     }
 
@@ -125,17 +130,32 @@ class AtlasBrain(
         }
         if (pending != null) resolvePending(approved = false)
         turnStart = history.size
-        history += if (attachments.isEmpty()) BetaMessageParam.ofUser(text) else userMessage(text, attachments)
+        val current = if (attachments.isEmpty()) BetaMessageParam.ofUser(text) else userMessage(text, attachments)
+        history += current
         badRequest = false
-        val reply = loop(mutableListOf())
+        var reply = loop(mutableListOf())
         if (badRequest && turnStart > 0) {
-            // Claude refuse la conversation (historique abîmé ?) : on repart du seul dernier message
-            val last = history[turnStart]
-            history.clear(); history += last; turnStart = 0
+            // Claude refuse l'historique complet (blocs d'outils ou de réflexion abîmés) :
+            // on le reconstruit en texte seul, sans rien oublier de la conversation.
+            val before = transcript.toList()
+            restore(before)
+            turnStart = history.size
+            history += current
+            badRequest = false
+            reply = loop(mutableListOf())
+        }
+        if (badRequest && turnStart > 0) {
+            // Toujours refusé : on repart du seul dernier message
+            history.clear(); transcript.clear(); history += current; turnStart = 0
             badRequest = false
             val retry = loop(mutableListOf())
-            return if (retry.error) retry
+            reply = if (retry.error) retry
             else retry.copy(text = retry.text + "\n\n(J'ai dû oublier le début de la conversation à cause d'une erreur.)")
+        }
+        if (!reply.error) {
+            transcript += true to text.ifBlank { "Regarde ce que je t'envoie." }
+            transcript += false to reply.text
+            while (transcript.size > MAX_RESTORED) transcript.removeAt(0)
         }
         return reply
     }
@@ -180,7 +200,9 @@ class AtlasBrain(
     fun confirm(id: String, approved: Boolean): Reply {
         if (pending?.id != id) return Reply("Cette demande de confirmation a expiré.")
         val actions = resolvePending(approved)
-        return loop(actions)
+        val reply = loop(actions)
+        if (!reply.error) transcript += false to reply.text
+        return reply
     }
 
     // ------------------------------------------------------------------ //

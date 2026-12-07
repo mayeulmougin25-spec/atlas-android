@@ -379,8 +379,21 @@ object AtlasSession {
         }
         override fun onError(error: Int) {
             partialText = ""
-            if (error != SpeechRecognizer.ERROR_NO_MATCH && error != SpeechRecognizer.ERROR_SPEECH_TIMEOUT) {
-                addAtlas("Erreur de reconnaissance vocale ($error).", error = true)
+            // Erreurs sans gravité (rien entendu, service coupé ou occupé) : on s'arrête sans rien afficher
+            val quiet = setOf(
+                SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT,
+                SpeechRecognizer.ERROR_CLIENT, SpeechRecognizer.ERROR_RECOGNIZER_BUSY,
+                11, // ERROR_SERVER_DISCONNECTED
+            )
+            if (error !in quiet) {
+                val why = when (error) {
+                    SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT, SpeechRecognizer.ERROR_SERVER ->
+                        "Je n'ai pas pu comprendre : problème de connexion avec la reconnaissance vocale de Google."
+                    SpeechRecognizer.ERROR_AUDIO -> "Le micro n'a pas fonctionné. Réessaie."
+                    SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Atlas n'a pas l'autorisation d'utiliser le micro."
+                    else -> "Je n'ai pas pu écouter (erreur $error). Réessaie."
+                }
+                addAtlas(why, error = true)
             }
             endVoiceTurn()
         }
