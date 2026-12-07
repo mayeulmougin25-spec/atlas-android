@@ -34,6 +34,8 @@ brains: dict[str, Brain] = {}  # un cerveau (et un historique) par personne
 updater.start_background(busy=lambda: Brain.lock.locked())
 from . import ears  # noqa: E402
 ears.start_if_installed()
+from . import discord_bot  # noqa: E402
+threading.Thread(target=discord_bot.start_if_configured, daemon=True).start()
 
 
 # --- Qui est connecté ? -----------------------------------------------------
@@ -115,6 +117,37 @@ def local_admin(request: Request, u: dict = Depends(admin)) -> dict:
     if not is_local(request):
         raise HTTPException(403, "Le micro du PC ne s'utilise que sur le PC")
     return u
+
+
+# --- Atlas sur Discord ---------------------------------------------------------
+class DiscordIn(BaseModel):
+    token: str | None = None
+    enabled: bool | None = None
+    allow_claude: bool | None = None
+    daily_limit: int | None = None
+
+
+@app.get("/api/discord")
+def discord_status(u: dict = Depends(local_admin)):
+    from . import discord_bot
+    return discord_bot.status()
+
+
+@app.post("/api/discord")
+def discord_update(body: DiscordIn, u: dict = Depends(local_admin)):
+    from . import discord_bot
+    if body.token is not None and body.token.strip():
+        t = body.token.strip()
+        if len(t) < 50 or any(c.isspace() for c in t) or t.count(".") < 2:
+            raise HTTPException(400, "Ça ne ressemble pas à un jeton de bot Discord (trois parties séparées par des points).")
+        discord_bot.set_token(t)
+    s = discord_bot.save_settings(enabled=body.enabled, allow_claude=body.allow_claude, daily_limit=body.daily_limit)
+    if body.token or body.enabled is not None:
+        if s["enabled"]:
+            threading.Thread(target=discord_bot.restart, daemon=True).start()
+        else:
+            threading.Thread(target=discord_bot.stop, daemon=True).start()
+    return discord_bot.status()
 
 
 class TtsIn(BaseModel):

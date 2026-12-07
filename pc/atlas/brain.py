@@ -171,6 +171,8 @@ class Brain:
         self.forced_engine: str | None = None  # choix fait dans l'interface
         self.complex: str | None = None        # la demande en cours mérite-t-elle Claude ?
         self.ephemeral = False                 # True : rien n'est enregistré (questions du téléphone)
+        self.allow_paid = True                 # False : jamais Claude (ex : amis sur Discord)
+        self.extra_prompt = ""                 # consignes en plus (ex : contexte Discord)
         self.new_conversation()
 
     # ------------------------------------------------------------------ #
@@ -226,10 +228,12 @@ class Brain:
         prompt = build_system_prompt(self.voice, self.role, self.user)
         if self.conv.get("project"):
             prompt += projects.context(self.conv["project"])
-        return prompt
+        return prompt + self.extra_prompt
 
     def choose_engine(self) -> str:
         mode = self.forced_engine or config.MODE
+        if mode == "claude" and not self.allow_paid:
+            mode = "auto"
         if mode in ("claude", "mistral", "local"):
             return mode
         return self.chain()[0]
@@ -241,7 +245,7 @@ class Brain:
         free = ["local"]
         if config.MISTRAL_API_KEY or config.MISTRAL_LOCAL_MODEL:
             free.append("mistral")
-        paid = ["claude"] if config.has_claude_credentials() else []
+        paid = ["claude"] if config.has_claude_credentials() and self.allow_paid else []
         if not config.PRIORITY_FREE or self.is_code:   # Atlas Code : Claude d'abord
             return paid + free[::-1]
         return paid + free[::-1] if self.complex else free + paid
