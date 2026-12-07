@@ -54,6 +54,23 @@ def install():
                            + (lines[-1][:200] if lines else "pip") + ")")
 
 
+def activate():
+    """discord.py vérifie PyNaCl et davey une seule fois, quand il est chargé. S'ils ont été installés
+    après (pendant qu'Atlas tournait), on lui signale qu'ils sont maintenant là, sans redémarrer."""
+    import davey
+    import nacl.secret
+    import nacl.utils
+    import discord.gateway as gw
+    import discord.voice_client as vcm
+    import discord.voice_state as vsm
+    vcm.nacl = nacl
+    vcm.has_nacl = True
+    vcm.has_dave = True
+    vsm.davey = davey
+    vsm.has_dave = True
+    gw.davey = davey
+
+
 async def _ears_ready(notify) -> bool:
     from . import ears
     if ears.ready():
@@ -254,6 +271,7 @@ async def join(member, text_channel, answer) -> str:
     if not await _ears_ready(notify):
         return "Je n'ai pas pu allumer mes oreilles, réessaie dans un moment."
 
+    activate()
     from discord.ext import voice_recv
     vc = await voice.channel.connect(cls=voice_recv.VoiceRecvClient, timeout=30, self_deaf=False)
     s = VoiceSession(None, vc, text_channel, answer)
