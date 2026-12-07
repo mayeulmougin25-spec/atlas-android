@@ -16,6 +16,11 @@ class Prefs(context: Context) {
         get() = sp.getString("mistral_key", "")!!.trim()
         set(v) = sp.edit().putString("mistral_key", v.trim()).apply()
 
+    /** Questions simples envoyées aux modèles gratuits du PC (Claude pour le reste). */
+    var freeFirst: Boolean
+        get() = sp.getBoolean("free_first", true)
+        set(v) = sp.edit().putBoolean("free_first", v).apply()
+
     var userName: String
         get() = sp.getString("user_name", "")!!.trim()
         set(v) = sp.edit().putString("user_name", v.trim()).apply()

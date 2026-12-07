@@ -168,6 +168,7 @@ class Brain:
         self.role = role    # admin | guest
         self.forced_engine: str | None = None  # choix fait dans l'interface
         self.complex: str | None = None        # la demande en cours mérite-t-elle Claude ?
+        self.ephemeral = False                 # True : rien n'est enregistré (questions du téléphone)
         self.new_conversation()
 
     # ------------------------------------------------------------------ #
@@ -204,7 +205,8 @@ class Brain:
         self.conv["messages"].append({"role": role, "text": text, "time": time.time(), **extra})
         if not self.conv["title"] and role == "user":
             self.conv["title"] = history.make_title(text or (extra.get("attachments") or [{}])[0].get("name", ""))
-        history.save(self.conv)
+        if not self.ephemeral:
+            history.save(self.conv)
 
     def choose_engine(self) -> str:
         mode = self.forced_engine or config.MODE

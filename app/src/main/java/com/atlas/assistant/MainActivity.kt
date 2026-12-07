@@ -549,6 +549,16 @@ class MainActivity : Activity() {
                     setTextColor(MUTED); textSize = 11f; setPadding(dp(40), dp(2), 0, dp(6))
                 })
             }
+            if (e === AtlasSession.entries.lastOrNull() && AtlasSession.canAskClaude()) {
+                log.addView(TextView(this).apply {
+                    text = "Demander à Claude"; setTextColor(Color.parseColor("#7DD3FC")); textSize = 13f
+                    setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_refresh, 0, 0, 0)
+                    compoundDrawablePadding = dp(6)
+                    compoundDrawableTintList = android.content.res.ColorStateList.valueOf(Color.parseColor("#7DD3FC"))
+                    setPadding(dp(38), dp(2), dp(12), dp(8))
+                    setOnClickListener { AtlasSession.askClaudeAgain() }
+                })
+            }
             if (e.confirmId != null && !e.answered) log.addView(confirmRow(e))
         }
         scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }

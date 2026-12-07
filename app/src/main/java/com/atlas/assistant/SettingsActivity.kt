@@ -113,6 +113,15 @@ class SettingsActivity : Activity() {
         pcUrl = field("Adresse du PC, ex : http://192.168.1.20:8765", prefs.pcUrl)
         pcCode = field("Code de liaison (6 chiffres)", prefs.pcCode)
 
+        col.addView(Switch(this).apply {
+            text = "Modèles gratuits d'abord (qwen2.5 et Mistral sur le PC)"
+            setTextColor(TEXT); isChecked = prefs.freeFirst
+            setPadding(0, dp(10), 0, dp(6))
+            setOnCheckedChangeListener { _, on -> prefs.freeFirst = on }
+        })
+        note("Les questions simples partent vers ton PC (gratuit, mais plus lent). Claude garde les demandes " +
+            "complexes et tout ce qui agit sur le téléphone (SMS, appels, alarmes...). Si le PC est éteint, c'est Claude.")
+
         section("Mises à jour")
         note("Version installée : ${AppUpdater.installedName(this)}. Le téléphone et le PC se mettent à jour ensemble.")
         button("Rechercher une mise à jour") { AppUpdater.check(this, quiet = false) }

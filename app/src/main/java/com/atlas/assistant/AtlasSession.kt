@@ -176,7 +176,18 @@ object AtlasSession {
         setState(State.THINKING)
         persist()
         turnImages.clear()
+        val earlier = entries.dropLast(1).filter { !it.error && it.confirmId == null }.map { it.fromUser to it.text }
         worker.execute {
+            // Question simple : d'abord les modèles gratuits du PC
+            if (prefs.freeFirst && Routing.freeCanAnswer(t, files.isNotEmpty())) {
+                val free = runCatching { phoneTools.askPcFree(t, earlier, viaVoice) }.getOrNull()
+                if (free != null) {
+                    syncBrain(free.text)
+                    val label = if (free.engine == "claude") "Claude (via le PC)" else "Gratuit · ${engineName(free.engine)} (PC)"
+                    main.post { handleReply(Reply(free.text, listOf(label))) }
+                    return@execute
+                }
+            }
             val attachments = runCatching { files.map { Attachments.toAttachment(it) } }.getOrDefault(emptyList())
             var reply = try {
                 brain.ask(t, attachments)
@@ -217,6 +228,29 @@ object AtlasSession {
         }
         if (problems.isEmpty()) return failed
         return failed.copy(text = failed.text + "\n\nSecours essayés : " + problems.joinToString(" ; "))
+    }
+
+    private fun engineName(e: String) = when (e) { "local" -> "qwen2.5"; "mistral" -> "Mistral"; else -> e }
+
+    /** La dernière réponse vient d'un modèle gratuit : on peut la refaire avec Claude. */
+    fun canAskClaude(): Boolean = state != State.THINKING &&
+        entries.lastOrNull()?.let { !it.fromUser && it.actions.any { a -> a.startsWith("Gratuit") } } == true
+
+    /** « Demander à Claude » : refait la dernière réponse avec Claude, sur le téléphone. */
+    fun askClaudeAgain() {
+        if (!canAskClaude()) return
+        entries.removeAt(entries.lastIndex)
+        val question = entries.lastOrNull { it.fromUser }?.text ?: return
+        val before = entries.dropLast(1).filter { !it.error && it.confirmId == null }.map { it.fromUser to it.text }
+        setState(State.THINKING)
+        persist()
+        worker.execute {
+            runCatching { brain.restore(before) }
+            val reply = try { brain.ask(question) } catch (e: Throwable) {
+                Reply("Oups, une erreur inattendue : ${e.javaClass.simpleName}", error = true)
+            }
+            main.post { handleReply(reply) }
+        }
     }
 
     /** Claude retrouvera la réponse du secours dans la conversation quand il reviendra. */

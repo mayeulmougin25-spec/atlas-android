@@ -19,6 +19,7 @@ import android.provider.Settings
 import android.telephony.SmsManager
 import android.view.KeyEvent
 import atlas.core.AtlasTool
+import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
@@ -447,6 +448,36 @@ class PhoneTools(private val ctx: Context, private val prefs: Prefs) {
             200 -> "Le PC se met à jour."
             -1 -> "Le PC n'est pas joignable : il se mettra à jour tout seul à son prochain démarrage."
             else -> "Le PC n'a pas pu lancer sa mise à jour."
+        }
+    }
+
+    data class FreeAnswer(val text: String, val engine: String)
+
+    /** Question simple pour les modèles gratuits du PC. null si le PC ne répond pas
+     *  (éteint, pas sur le même réseau...) : Claude prend alors le relais. */
+    fun askPcFree(text: String, history: List<Pair<Boolean, String>>, voice: Boolean): FreeAnswer? {
+        if (prefs.pcUrl.isBlank()) return null
+        val session = runCatching { pcSession() }.getOrNull() ?: return null
+        val hist = JSONArray()
+        for ((mine, t) in history.takeLast(20)) hist.put(JSONArray().put(mine).put(t))
+        val body = JSONObject().put("text", text).put("history", hist).put("voice", voice)
+        val conn = URL(prefs.pcUrl + "/api/phone-chat").openConnection() as HttpURLConnection
+        return try {
+            conn.requestMethod = "POST"
+            conn.connectTimeout = 1500          // PC éteint : on n'attend pas
+            conn.readTimeout = 150000           // les modèles du PC peuvent être lents
+            conn.doOutput = true
+            conn.setRequestProperty("Content-Type", "application/json")
+            conn.setRequestProperty("X-Atlas-Session", session)
+            conn.outputStream.use { it.write(body.toString().toByteArray()) }
+            if (conn.responseCode != 200) return null
+            val j = JSONObject(conn.inputStream.bufferedReader().readText())
+            if (j.optBoolean("error") || j.has("confirm") || j.optString("text").isBlank()) return null
+            FreeAnswer(j.optString("text"), j.optString("engine"))
+        } catch (_: Exception) {
+            null
+        } finally {
+            conn.disconnect()
         }
     }
 

@@ -333,6 +333,33 @@ def set_mistral_key(body: MistralKeyIn, u: dict = Depends(admin)):
     return {"ok": True, "mistral_ready": bool(key)}
 
 
+class PhoneChatIn(BaseModel):
+    text: str
+    history: list[tuple[bool, str]] = []   # la conversation du téléphone : (toi ?, texte)
+    voice: bool = False
+
+
+phone_brains: dict[str, Brain] = {}
+
+
+@app.post("/api/phone-chat")
+def phone_chat(body: PhoneChatIn, u: dict = Depends(user)):
+    """Question simple envoyée par l'appli du téléphone : réponse des modèles gratuits du PC
+    (qwen2.5, puis Mistral, puis Claude en dernier recours). La conversation reste celle du
+    téléphone : rien n'est ajouté à l'historique du PC."""
+    key = u["user"] + ":telephone"
+    b = phone_brains.get(key)
+    if b is None or b.role != u["role"]:
+        b = phone_brains[key] = Brain(key, u["role"])
+        b.ephemeral = True
+    with Brain.lock:
+        b.new_conversation()
+        for mine, text in body.history[-20:]:
+            if text.strip():
+                b.transcript.append(("user" if mine else "assistant", text))
+    return b.ask(body.text.strip() or "Bonjour", [], body.voice)
+
+
 @app.post("/api/retry")
 def retry(body: EngineIn, u: dict = Depends(user)):
     """Refait la dernière réponse avec le cerveau choisi (bouton « Demander à Claude »)."""
