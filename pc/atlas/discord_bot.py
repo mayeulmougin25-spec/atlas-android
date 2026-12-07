@@ -20,8 +20,9 @@ from .config import DATA_DIR, OUTPUT_DIR
 
 SETTINGS_FILE = DATA_DIR / "discord.json"
 DEFAULTS = {"enabled": True, "allow_claude": False, "daily_limit": 30}
+COMMANDS = {"!aide", "!help", "!nouveau", "!new", "!reset", "!vocal", "!voc", "!join", "!quitter", "!quit", "!leave"}
 IDLE_RESET = 45 * 60          # nouvelle conversation après 45 min sans message
-PERMISSIONS = 274878024768    # lire/envoyer des messages, fichiers, liens, historique, réactions
+PERMISSIONS = 274881170496    # messages, fichiers, liens, historique, réactions + vocal (se connecter, parler)
 
 state = {"status": "off", "message": "", "bot_name": "", "app_id": "", "servers": 0}
 _thread: threading.Thread | None = None
@@ -121,18 +122,47 @@ def _friend(uid: int) -> Friend:
     return f
 
 
-def _answer(f: Friend, name: str, place: str, text: str, uploads: list[str]) -> dict:
+def _answer(f: Friend, name: str, place: str, text: str, uploads: list[str], voice: bool = False) -> dict:
     s = settings()
     b = f.brain
     b.allow_paid = bool(s["allow_claude"])
-    b.extra_prompt = (
-        f"\n\nTu es en ce moment sur Discord ({place}). Tu parles à « {name} », un ami de ton créateur, "
-        "qui teste Atlas. Réponds comme dans une discussion Discord : naturel, plutôt court, Markdown simple "
-        "autorisé (gras, listes, blocs de code), pas de titres. Plusieurs personnes peuvent lire la réponse.")
-    r = b.ask(text, uploads)
+    if voice:
+        b.extra_prompt = (
+            f"\n\nTu es en ce moment dans un salon VOCAL Discord ({place}), avec des amis de ton créateur. "
+            f"C'est « {name} » qui vient de parler. Ta réponse sera lue à voix haute dans le salon : "
+            "une à trois phrases courtes et naturelles, comme à l'oral, sans listes, sans Markdown, sans émojis. "
+            "Ce qu'il dit a été transcrit automatiquement : s'il y a une faute bizarre, devine le sens.")
+    else:
+        b.extra_prompt = (
+            f"\n\nTu es en ce moment sur Discord ({place}). Tu parles à « {name} », un ami de ton créateur, "
+            "qui teste Atlas. Réponds comme dans une discussion Discord : naturel, plutôt court, Markdown simple "
+            "autorisé (gras, listes, blocs de code), pas de titres. Plusieurs personnes peuvent lire la réponse.")
+    r = b.ask(text, uploads, voice)
     if r.get("confirm"):                  # un invité n'a pas d'action sensible : on refuse par sécurité
         r = b.confirm(r["confirm"]["id"], False)
     return r
+
+
+def _take_turn(uid: int) -> bool:
+    """Compte un message dans la limite du jour. False si la limite est atteinte."""
+    f = _friend(uid)
+    today = datetime.date.today().isoformat()
+    if f.day != today:
+        f.day, f.count = today, 0
+    if f.count >= settings()["daily_limit"]:
+        return False
+    f.count += 1
+    f.last = time.time()
+    return True
+
+
+def voice_answer(member, text: str) -> tuple[bool, str]:
+    """Réponse à une phrase entendue en vocal (appelée dans un thread)."""
+    if not _take_turn(member.id):
+        return False, f"{member.display_name}, tu as atteint ta limite de messages pour aujourd'hui."
+    place = f"serveur « {member.guild.name} », salon vocal « {member.voice.channel.name if member.voice and member.voice.channel else '?'} »"
+    r = _answer(_friends[member.id], member.display_name, place, text, [], voice=True)
+    return True, r.get("text") or "…"
 
 
 def _file_path(item: dict) -> Path | None:
@@ -170,6 +200,7 @@ def _run_bot():
             _install()
         import discord
         from . import attachments
+        from . import discord_voice as dv
 
         intents = discord.Intents.default()
         intents.message_content = True
@@ -181,6 +212,10 @@ def _run_bot():
             info = await client.application_info()
             state.update(status="online", message="", bot_name=str(client.user), app_id=str(info.id),
                          servers=len(client.guilds))
+
+        @client.event
+        async def on_voice_state_update(member, before, after):
+            await dv.on_voice_state_update(member, before, after)
 
         @client.event
         async def on_guild_join(guild):
@@ -200,7 +235,8 @@ def _run_bot():
             replying = False
             if msg.reference and msg.reference.resolved and isinstance(msg.reference.resolved, discord.Message):
                 replying = msg.reference.resolved.author.id == client.user.id
-            if not (private or mentioned or replying):
+            first = (msg.content.strip().split() or [""])[0].lower()
+            if not (private or mentioned or replying or first in COMMANDS):
                 return
             text = msg.content.replace(f"<@{client.user.id}>", "").replace(f"<@!{client.user.id}>", "")
             for r in role_hit:
@@ -214,18 +250,22 @@ def _run_bot():
             if text.lower() in ("!aide", "!help"):
                 return await msg.reply(
                     "Je suis **Atlas**, l'assistant créé par mon créateur. Mentionne-moi ou écris-moi en privé.\n"
-                    "• `!nouveau` : nouvelle conversation\n• Envoie une image ou un document pour que je l'analyse\n"
+                    "• `!nouveau` : nouvelle conversation\n"
+                    "• `!vocal` : je viens dans ton salon vocal pour discuter à voix haute (`!quitter` pour que je parte)\n• Envoie une image ou un document pour que je l'analyse\n"
                     "• Demande-moi une image, un document, un tableau…", mention_author=False)
 
-            today = datetime.date.today().isoformat()
-            if f.day != today:
-                f.day, f.count = today, 0
-            limit = settings()["daily_limit"]
-            if f.count >= limit:
-                return await msg.reply(f"Tu as atteint la limite de {limit} messages pour aujourd'hui. "
-                                       "Reviens demain ! 😉", mention_author=False)
-            f.count += 1
-            f.last = time.time()
+            if msg.guild and dv.JOIN.search(text):
+                try:
+                    out = await dv.join(msg.author, msg.channel, voice_answer)
+                except Exception as e:
+                    out = f"Je n'arrive pas à rejoindre le vocal : {e}"
+                return await msg.reply(out, mention_author=False)
+            if msg.guild and dv.LEAVE.search(text):
+                return await msg.reply(await dv.leave(msg.guild), mention_author=False)
+
+            if not _take_turn(msg.author.id):
+                return await msg.reply(f"Tu as atteint la limite de {settings()['daily_limit']} messages pour "
+                                       "aujourd'hui. Reviens demain ! 😉", mention_author=False)
 
             uploads = []
             for a in msg.attachments[:4]:
@@ -285,6 +325,11 @@ def start() -> dict:
 def stop():
     c, loop = _client, _loop
     if c and loop and loop.is_running():
+        from . import discord_voice
+        try:
+            asyncio.run_coroutine_threadsafe(discord_voice.close_all(), loop).result(timeout=5)
+        except Exception:
+            pass
         asyncio.run_coroutine_threadsafe(c.close(), loop)
     if _thread:
         _thread.join(timeout=10)

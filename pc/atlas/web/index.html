@@ -1009,7 +1009,7 @@ async function showDiscord() {
       4. Une fois le bot en ligne, clique sur « Inviter le bot » pour l'ajouter à ton serveur.</p>
       <input id="dc-token" type="password" placeholder="Colle ici le jeton du bot" autocomplete="off">
       <div class="row"><button class="pbtn primary" id="dc-token-save">Enregistrer le jeton et démarrer</button></div></div>
-    <div class="pform"><b>Commandes pour tes amis</b><p class="pane-sub" style="margin:0"><code>!nouveau</code> : repartir de zéro · <code>!aide</code> : ce qu'Atlas sait faire. Ils peuvent aussi lui envoyer des images ou des documents.</p></div></div>`;
+    <div class="pform"><b>Commandes pour tes amis</b><p class="pane-sub" style="margin:0"><code>!vocal</code> : Atlas rejoint leur salon vocal et discute à voix haute (seul avec lui : il répond à tout ; à plusieurs : il faut dire « Atlas ») · <code>!quitter</code> : il quitte le vocal · <code>!nouveau</code> : repartir de zéro · <code>!aide</code> : ce qu'Atlas sait faire. Pour le vocal, le rôle du bot doit avoir « Se connecter » et « Parler ». Ils peuvent aussi lui envoyer des images ou des documents.</p></div></div>`;
   const draw = (st) => {
     const color = st.status === "online" ? "var(--ok, #34d399)" : st.status === "error" ? "#f87171" : "var(--muted, #8aa)";
     $("dc-state").innerHTML = `<div><b style="color:${color}">● ${DISCORD_STATE[st.status] || st.status}</b>` +
