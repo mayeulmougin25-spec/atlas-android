@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Atlas AI — ton assistant personnel pour Windows et Android</title>
+<meta name="description" content="Atlas est un assistant IA qui tourne sur ton PC Windows et ton téléphone Android. Tu lui parles, il agit. Téléchargement gratuit.">
+<link rel="icon" href="assets/favicon.png">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<meta property="og:title" content="Atlas AI — ton assistant personnel">
+<meta property="og:description" content="Tu lui parles, il agit : sur ton PC Windows et ton téléphone Android.">
+<meta property="og:image" content="assets/apercu.jpg">
+<style>
+  :root { --bg: #05080f; --panel: rgba(14, 25, 42, .72); --line: rgba(56, 189, 248, .22);
+    --cyan: #38bdf8; --cyan-soft: #7dd3fc; --text: #e2ecf7; --muted: #8b9bb1; --red: #e11d2a; }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin: 0; background: radial-gradient(ellipse at 50% -10%, #0c2238 0%, var(--bg) 60%) fixed; color: var(--text);
+    font: 16px/1.6 "Segoe UI", system-ui, -apple-system, sans-serif; }
+  #fond { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 0; }
+  .wrap { position: relative; z-index: 1; max-width: 1100px; margin: 0 auto; padding: 0 22px; }
+  a { color: var(--cyan-soft); }
+
+  nav { display: flex; align-items: center; gap: 12px; padding: 18px 0; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; letter-spacing: .3em; color: var(--cyan-soft); text-decoration: none; flex: 1; }
+  .brand img { width: 38px; height: 38px; border-radius: 50%; background: #fff; box-shadow: 0 0 14px rgba(56,189,248,.4); }
+  .brand .ai { color: var(--red); }
+  nav .lien { color: var(--muted); text-decoration: none; font-size: 15px; padding: 6px 10px; border-radius: 8px; }
+  nav .lien:hover { color: var(--text); background: rgba(56,189,248,.1); }
+
+  .hero { text-align: center; padding: 50px 0 30px; }
+  .embleme { width: 150px; height: 150px; margin: 0 auto 26px; position: relative; }
+  .embleme::before { content: ""; position: absolute; inset: 0; border-radius: 50%; border: 3px dashed var(--cyan); animation: tourne 22s linear infinite; }
+  .embleme img { position: absolute; inset: 16%; width: 68%; height: 68%; border-radius: 50%; background: #fff; box-shadow: 0 0 34px 6px rgba(56,189,248,.5); animation: respire 3.5s ease-in-out infinite; }
+  @keyframes tourne { to { transform: rotate(360deg); } }
+  @keyframes respire { 50% { box-shadow: 0 0 46px 12px rgba(56,189,248,.65); } }
+  h1 { font-size: clamp(34px, 6vw, 58px); line-height: 1.1; margin: 0 0 16px; }
+  h1 .grad { background: linear-gradient(90deg, var(--cyan-soft), var(--cyan) 60%, #a5b4fc); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .sous { color: var(--muted); font-size: clamp(16px, 2.2vw, 20px); max-width: 640px; margin: 0 auto 34px; }
+
+  .boutons { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; }
+  .dl { display: inline-flex; align-items: center; gap: 12px; padding: 15px 26px; border-radius: 14px; text-decoration: none; font-weight: 700; font-size: 17px;
+    border: 1px solid var(--line); color: var(--text); background: var(--panel); transition: transform .15s, box-shadow .15s, border-color .15s; }
+  .dl:hover { transform: translateY(-2px); border-color: var(--cyan); box-shadow: 0 8px 30px rgba(56,189,248,.25); }
+  .dl.principal { background: var(--cyan); color: #04121f; border-color: var(--cyan); box-shadow: 0 0 30px rgba(56,189,248,.35); }
+  .dl svg { width: 24px; height: 24px; flex: none; }
+  .dl small { display: block; font-weight: 500; font-size: 12.5px; opacity: .75; }
+  .version { margin-top: 16px; color: var(--muted); font-size: 13.5px; min-height: 20px; }
+
+  .apercu { margin: 50px auto 0; max-width: 980px; border-radius: 16px; overflow: hidden; border: 1px solid var(--line);
+    box-shadow: 0 30px 80px rgba(0,0,0,.6), 0 0 60px rgba(56,189,248,.12); }
+  .apercu img { display: block; width: 100%; }
+
+  section { padding: 70px 0 10px; }
+  h2 { font-size: clamp(26px, 4vw, 36px); text-align: center; margin: 0 0 10px; }
+  .sous2 { text-align: center; color: var(--muted); margin: 0 auto 34px; max-width: 620px; }
+  .grille { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
+  .carte { background: var(--panel); border: 1px solid #1a2c45; border-radius: 16px; padding: 20px; backdrop-filter: blur(6px); transition: border-color .15s; }
+  .carte:hover { border-color: var(--cyan); }
+  .carte .ic { font-size: 28px; }
+  .carte b { display: block; margin: 8px 0 4px; font-size: 17px; }
+  .carte p { margin: 0; color: var(--muted); font-size: 14.5px; }
+  .carte .ex { margin-top: 10px; font-size: 13.5px; color: var(--cyan-soft); font-style: italic; }
+
+  .etapes { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 18px; }
+  .etapes .carte h3 { margin: 0 0 12px; font-size: 20px; display: flex; align-items: center; gap: 10px; }
+  ol { margin: 0; padding-left: 0; list-style: none; counter-reset: e; }
+  ol li { counter-increment: e; position: relative; padding: 0 0 14px 40px; color: var(--text); font-size: 15px; }
+  ol li::before { content: counter(e); position: absolute; left: 0; top: 0; width: 27px; height: 27px; border-radius: 50%;
+    background: rgba(56,189,248,.16); color: var(--cyan); display: grid; place-items: center; font-weight: 700; font-size: 14px; }
+  ol li small { display: block; color: var(--muted); font-size: 13.5px; }
+  code { background: rgba(56,189,248,.12); color: var(--cyan-soft); padding: 1px 6px; border-radius: 6px; font-size: 14px; }
+
+  details { background: var(--panel); border: 1px solid #1a2c45; border-radius: 12px; padding: 14px 18px; margin-bottom: 10px; }
+  details summary { cursor: pointer; font-weight: 600; }
+  details p { color: var(--muted); margin: 10px 0 0; font-size: 15px; }
+  .faq { max-width: 780px; margin: 0 auto; }
+
+  footer { text-align: center; color: var(--muted); font-size: 13.5px; padding: 60px 0 40px; }
+  @media (max-width: 640px) { nav .lien { display: none; } .hero { padding-top: 24px; } }
+</style>
+</head>
+<body>
+<canvas id="fond"></canvas>
+<div class="wrap">
+  <nav>
+    <a class="brand" href="#"><img src="assets/logo_emblem.png" alt=""><span>ATLAS<span class="ai"> AI</span></span></a>
+    <a class="lien" href="#fonctions">Fonctions</a>
+    <a class="lien" href="#installer">Installer</a>
+    <a class="lien" href="#faq">Questions</a>
+  </nav>
+
+  <header class="hero">
+    <div class="embleme"><img src="assets/logo_emblem.png" alt="Atlas"></div>
+    <h1>Ton assistant personnel,<br><span class="grad">sur ton PC et ton téléphone.</span></h1>
+    <p class="sous">Tu lui parles, il agit : il ouvre tes applis, gère ta musique, tes rappels, tes e-mails, crée des documents et répond à tout. En français.</p>
+    <div class="boutons">
+      <a class="dl principal" id="dl-windows" href="https://github.com/mayeulmougin25-spec/atlas-android/releases/latest/download/Atlas_PC.zip">
+        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 5.5 10.5 4.5v7H3zM11.5 4.4 21 3v8.5h-9.5zM3 12.5h7.5v7L3 18.5zM11.5 12.5H21V21l-9.5-1.4z"/></svg>
+        <span>Télécharger pour Windows<small>Gratuit · fichier .zip</small></span>
+      </a>
+      <a class="dl" id="dl-android" href="https://github.com/mayeulmougin25-spec/atlas-android/releases/latest/download/Atlas.apk">
+        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M17.6 9.5 19.4 6.3a.4.4 0 0 0-.7-.4l-1.8 3.2A11 11 0 0 0 12 8a11 11 0 0 0-4.9 1.1L5.3 5.9a.4.4 0 0 0-.7.4l1.8 3.2A9.6 9.6 0 0 0 1.5 17h21a9.6 9.6 0 0 0-4.9-7.5zM7 14.3a1 1 0 1 1 0-2 1 1 0 0 1 0 2zm10 0a1 1 0 1 1 0-2 1 1 0 0 1 0 2z"/></svg>
+        <span>Télécharger pour Android<small>Gratuit · fichier .apk</small></span>
+      </a>
+    </div>
+    <div class="version" id="version">&nbsp;</div>
+    <div class="apercu"><img src="assets/apercu.jpg" alt="L'interface d'Atlas sur Windows" loading="lazy"></div>
+  </header>
+
+  <section id="fonctions">
+    <h2>Ce qu'Atlas sait faire</h2>
+    <p class="sous2">Écris-lui ou parle-lui. Dis simplement « Atlas, … » et il s'occupe du reste.</p>
+    <div class="grille">
+      <div class="carte"><div class="ic">🖥️</div><b>Contrôle ton PC</b><p>Ouvre les applis et les sites, règle le son, verrouille ou éteint l'ordi.</p><div class="ex">« Lance Spotify et monte le son »</div></div>
+      <div class="carte"><div class="ic">📱</div><b>Remplace Google Assistant</b><p>Sur Android : alarmes, appels, SMS, GPS, musique, même PC éteint.</p><div class="ex">« Réveille-moi à 7 h »</div></div>
+      <div class="carte"><div class="ic">🧠</div><b>Répond à tout</b><p>Questions, devoirs, recherche sur internet, météo, résultats sportifs.</p><div class="ex">« Qui a gagné le match hier ? »</div></div>
+      <div class="carte"><div class="ic">📄</div><b>Crée des documents</b><p>CV en Word, exposés en PDF, tableaux Excel avec formules, graphiques.</p><div class="ex">« Fais-moi un CV en Word »</div></div>
+      <div class="carte"><div class="ic">📧</div><b>E-mails et agenda</b><p>Lit et rédige tes e-mails Gmail, gère ton Google Agenda et ton Drive.</p><div class="ex">« Qu'est-ce que j'ai demain ? »</div></div>
+      <div class="carte"><div class="ic">👀</div><b>Voit ton écran</b><p>Analyse une capture, une photo, un PDF ou une erreur à l'écran.</p><div class="ex">« Pourquoi j'ai cette erreur ? »</div></div>
+      <div class="carte"><div class="ic">🎨</div><b>Dessine</b><p>Crée des images gratuitement, directement sur ton PC.</p><div class="ex">« Dessine un astronaute style manga »</div></div>
+      <div class="carte"><div class="ic">🎧</div><b>Discord</b><p>Atlas rejoint ton salon vocal, écoute et répond à voix haute.</p><div class="ex">!vocal</div></div>
+      <div class="carte"><div class="ic">💾</div><b>Se souvient de toi</b><p>Retient tes préférences et garde l'historique de tes conversations.</p><div class="ex">« Retiens que je préfère le café »</div></div>
+    </div>
+  </section>
+
+  <section id="installer">
+    <h2>Installer Atlas</h2>
+    <p class="sous2">Environ 5 minutes, une seule fois. Ensuite, Atlas se met à jour tout seul.</p>
+    <div class="etapes">
+      <div class="carte">
+        <h3>🪟 Sur Windows</h3>
+        <ol>
+          <li>Installe <a href="https://www.python.org/downloads/" target="_blank" rel="noopener">Python</a>
+            <small>Pendant l'installation, coche bien « Add python.exe to PATH ».</small></li>
+          <li>Télécharge <a href="https://github.com/mayeulmougin25-spec/atlas-android/releases/latest/download/Atlas_PC.zip">Atlas_PC.zip</a> et décompresse-le
+            <small>Clic droit sur le fichier → « Extraire tout ».</small></li>
+          <li>Double-clique sur <code>lancer_atlas.bat</code>
+            <small>Le premier lancement prend une minute. Un raccourci « Atlas AI » est créé sur le bureau.</small></li>
+          <li>Choisis le cerveau d'Atlas
+            <small><b>Gratuit :</b> installe <a href="https://ollama.com/download" target="_blank" rel="noopener">Ollama</a>. <b>Le plus intelligent :</b> une clé Claude (quelques centimes par jour).</small></li>
+        </ol>
+      </div>
+      <div class="carte">
+        <h3>🤖 Sur Android</h3>
+        <ol>
+          <li>Sur ton téléphone, télécharge <a href="https://github.com/mayeulmougin25-spec/atlas-android/releases/latest/download/Atlas.apk">Atlas.apk</a></li>
+          <li>Ouvre le fichier et autorise l'installation
+            <small>C'est normal : Atlas ne vient pas du Play Store.</small></li>
+          <li>Ouvre Atlas → ⚙ Réglages et suis les étapes
+            <small>Autorisations, puis Atlas comme « Assistant numérique » à la place de Google.</small></li>
+          <li>Facultatif : relie ton PC
+            <small>Colle l'adresse « Téléphone : http://… » affichée par Atlas sur ton PC.</small></li>
+        </ol>
+      </div>
+    </div>
+  </section>
+
+  <section id="faq">
+    <h2>Questions fréquentes</h2>
+    <div class="faq">
+      <details><summary>Atlas est-il gratuit ?</summary>
+        <p>Oui, l'application est gratuite. Avec le cerveau local (Ollama), tout est gratuit et fonctionne sans internet. Le cerveau Claude, plus intelligent, se paie à l'usage sur ton propre compte : en général moins d'un centime par question.</p></details>
+      <details><summary>Windows affiche « Windows a protégé votre ordinateur »</summary>
+        <p>C'est normal pour un nouveau logiciel qui n'est pas encore très connu de Microsoft. Clique sur « Informations complémentaires », puis « Exécuter quand même ».</p></details>
+      <details><summary>Mon PC est-il assez puissant ?</summary>
+        <p>Avec Claude, n'importe quel PC Windows 10 ou 11 suffit. Pour le cerveau gratuit local, il vaut mieux 16 Go de mémoire (8 Go fonctionnent, mais plus lentement).</p></details>
+      <details><summary>Mes données restent-elles privées ?</summary>
+        <p>Tes conversations, ta mémoire et tes fichiers restent sur ton PC. Seule la question que tu poses est envoyée au cerveau choisi (Claude ou Mistral), sauf avec le modèle local, où rien ne sort de ton ordinateur.</p></details>
+      <details><summary>Comment mettre Atlas à jour ?</summary>
+        <p>Rien à faire : Atlas vérifie tout seul s'il existe une nouvelle version et se met à jour.</p></details>
+      <details><summary>Ça marche sur Mac ou iPhone ?</summary>
+        <p>Pas encore : Atlas existe pour Windows et Android pour le moment.</p></details>
+    </div>
+  </section>
+
+  <footer>
+    <a class="brand" href="#" style="justify-content:center;flex:none;margin-bottom:10px"><img src="assets/logo_emblem.png" alt=""><span>ATLAS<span class="ai"> AI</span></span></a>
+    Atlas peut faire des erreurs : vérifie les informations importantes.
+  </footer>
+</div>
+
+<script>
+// Version et taille du dernier téléchargement
+fetch("https://api.github.com/repos/mayeulmougin25-spec/atlas-android/releases/latest")
+  .then(r => r.ok ? r.json() : null)
+  .then(d => {
+    if (!d) return;
+    const taille = n => { const a = (d.assets || []).find(x => x.name === n); return a ? (a.size / 1048576).toFixed(a.size > 10485760 ? 0 : 1) + " Mo" : ""; };
+    const date = new Date(d.published_at).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" });
+    document.getElementById("version").textContent = `Version ${d.tag_name} · mise à jour le ${date}`;
+    const w = taille("Atlas_PC.zip"), a = taille("Atlas.apk");
+    if (w) document.querySelector("#dl-windows small").textContent = `Gratuit · .zip · ${w}`;
+    if (a) document.querySelector("#dl-android small").textContent = `Gratuit · .apk · ${a}`;
+  }).catch(() => {});
+
+// Sur un téléphone Android, le bouton Android passe en premier
+if (/Android/i.test(navigator.userAgent)) {
+  const w = document.getElementById("dl-windows"), a = document.getElementById("dl-android");
+  w.classList.remove("principal"); a.classList.add("principal"); a.parentNode.insertBefore(a, w);
+}
+
+// Fond vivant : constellation qui réagit à la souris (comme dans Atlas)
+(() => {
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const cv = document.getElementById("fond"), ctx = cv.getContext("2d");
+  let W, H, pts = [];
+  const m = { x: -9999, y: -9999 }, R = 160, L = 120;
+  function taille() {
+    const dpr = Math.min(devicePixelRatio || 1, 2); W = innerWidth; H = innerHeight;
+    cv.width = W * dpr; cv.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const n = Math.min(110, Math.round(W * H / 13000));
+    while (pts.length < n) { const z = Math.random(); pts.push({ x: Math.random() * W, y: Math.random() * H, vx: (Math.random() - .5) * .3, vy: (Math.random() - .5) * .3, z, r: .8 + z * 1.6, rouge: Math.random() < .07 }); }
+    pts.length = n;
+  }
+  addEventListener("resize", taille);
+  addEventListener("mousemove", e => { m.x = e.clientX; m.y = e.clientY; });
+  document.addEventListener("mouseleave", () => { m.x = m.y = -9999; });
+  function image() {
+    requestAnimationFrame(image);
+    if (document.hidden) return;
+    ctx.clearRect(0, 0, W, H);
+    for (const p of pts) {
+      const dx = p.x - m.x, dy = p.y - m.y, d = Math.hypot(dx, dy);
+      if (d < R && d > 0) { const f = (1 - d / R) * .5; p.vx += dx / d * f; p.vy += dy / d * f; }
+      p.vx = p.vx * .95 + (Math.random() - .5) * .03; p.vy = p.vy * .95 + (Math.random() - .5) * .03;
+      p.x += p.vx + .05; p.y += p.vy;
+      if (p.x < -20) p.x = W + 20; if (p.x > W + 20) p.x = -20; if (p.y < -20) p.y = H + 20; if (p.y > H + 20) p.y = -20;
+    }
+    for (let i = 0; i < pts.length; i++) {
+      const a = pts[i];
+      for (let j = i + 1; j < pts.length; j++) {
+        const b = pts[j], d = Math.hypot(a.x - b.x, a.y - b.y);
+        if (d < L) { ctx.strokeStyle = `rgba(56,189,248,${(1 - d / L) * .35})`; ctx.lineWidth = .7; ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); }
+      }
+      const dm = Math.hypot(a.x - m.x, a.y - m.y);
+      if (dm < R * 1.2) { ctx.strokeStyle = `rgba(125,211,252,${(1 - dm / (R * 1.2)) * .7})`; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(m.x, m.y); ctx.stroke(); }
+      ctx.fillStyle = a.rouge ? "rgba(225,29,42,.8)" : `rgba(125,211,252,${.35 + a.z * .45})`;
+      ctx.beginPath(); ctx.arc(a.x, a.y, a.r, 0, 6.283); ctx.fill();
+    }
+  }
+  taille(); requestAnimationFrame(image);
+})();
+</script>
+</body>
+</html>

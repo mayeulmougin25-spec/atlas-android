@@ -3,6 +3,7 @@ name: Compiler l'APK d'Atlas
 on:
   push:
     branches: [main]
+    paths-ignore: ['docs/**']  # le site web ne refait pas une version
   workflow_dispatch:
 
 permissions:
