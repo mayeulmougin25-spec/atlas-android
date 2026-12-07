@@ -60,17 +60,20 @@ def _prepare():
                 state.update(status="installing", message="J'installe la reconnaissance vocale (une seule fois, quelques minutes)…")
                 py = Path(sys.executable)
                 py = py.with_name("python.exe") if py.with_name("python.exe").exists() else py
-                r = subprocess.run([str(py), "-m", "pip", "install", "-q", "faster-whisper", "sounddevice"],
+                r = subprocess.run([str(py), "-m", "pip", "install", "-q", "--only-binary=:all:",
+                                    "faster-whisper", "sounddevice"],
                                    capture_output=True, text=True, timeout=1800,
                                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
                 if r.returncode != 0 or not installed():
-                    raise RuntimeError("installation impossible : " + (r.stderr or r.stdout)[-300:])
+                    lines = [l for l in (r.stderr or r.stdout).splitlines() if l.strip()]
+                    raise RuntimeError("installation impossible (" + (lines[-1][:200] if lines else "pip") + ")")
             state.update(status="loading", message="Je télécharge et charge le modèle de voix (la première fois, ~460 Mo)…")
             from faster_whisper import WhisperModel
             _model = WhisperModel(MODEL_NAME, device=DEVICE, compute_type="int8")
             state.update(status="ready", message="")
         except Exception as e:
-            state.update(status="error", message=f"La reconnaissance vocale n'a pas pu démarrer : {e}")
+            state.update(status="error", message=f"La reconnaissance vocale n'a pas pu démarrer : {e}. "
+                                                  "Reclique sur le micro pour réessayer.")
 
 
 def cancel():
