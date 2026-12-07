@@ -65,9 +65,9 @@ class SettingsActivity : Activity() {
         section("1. Cerveau (Claude)")
         note("Crée une clé sur platform.claude.com, rubrique API Keys, puis colle-la ici.")
         apiKey = field("Clé API Claude (sk-ant-…)", prefs.apiKey, secret = true)
-        note("Secours gratuit (facultatif) : si Claude ne répond pas, Atlas demande à Mistral, puis à Atlas sur ton PC. " +
-            "Crée une clé gratuite sur console.mistral.ai, rubrique API Keys.")
-        mistralKey = field("Clé API Mistral (facultatif)", prefs.mistralKey, secret = true)
+        note("Secours : si Claude ne répond pas, Atlas demande à Atlas sur ton PC (Mistral puis qwen2.5, gratuits). " +
+            "La clé API Mistral ci-dessous est payante à l'usage : laisse-la vide pour rester gratuit.")
+        mistralKey = field("Clé API Mistral (payante, facultatif)", prefs.mistralKey, secret = true)
         name = field("Ton prénom", prefs.userName)
 
         section("2. Autorisations")

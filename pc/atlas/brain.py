@@ -54,7 +54,8 @@ def _mistral_problem(e: Exception) -> str:
     return f"Mistral ne répond pas : {str(e)[:200]}"
 
 
-ENGINE_NAMES = {"claude": "Claude", "mistral": "Mistral", "local": "le modèle local"}
+ENGINE_NAMES = {"claude": "Claude", "mistral": "Mistral", "local": "Le modèle local"}
+FROM_ENGINE = {"claude": "de Claude", "mistral": "de Mistral", "local": "du modèle local"}
 
 
 def _claude_problem(e: Exception) -> str:
@@ -192,7 +193,7 @@ class Brain:
         order = []
         if config.has_claude_credentials():
             order.append("claude")
-        if config.MISTRAL_API_KEY:
+        if config.MISTRAL_API_KEY or config.MISTRAL_LOCAL_MODEL:
             order.append("mistral")
         order.append("local")
         return order
@@ -232,18 +233,21 @@ class Brain:
         if engine == "claude":
             return self._claude_loop(actions, continuing)
         if engine == "mistral":
-            return self._mistral_loop(actions, continuing)
+            if config.MISTRAL_API_KEY:
+                return self._mistral_loop(actions, continuing)
+            return self._ollama_loop(actions, continuing, engine="mistral", model=config.MISTRAL_LOCAL_MODEL)
         return self._ollama_loop(actions, continuing)
 
     @staticmethod
     def _problem(engine: str, e: Exception) -> str:
         if engine == "claude":
             return _claude_problem(e)
-        if engine == "mistral":
+        if engine == "mistral" and config.MISTRAL_API_KEY:
             return _mistral_problem(e)
+        model = config.MISTRAL_LOCAL_MODEL if engine == "mistral" else config.OLLAMA_MODEL
         if isinstance(e, ollama.ResponseError):
-            return (f"Erreur du modèle local : {e.error}. "
-                    f"As-tu bien fait « ollama pull {config.OLLAMA_MODEL} » ?")
+            return (f"Erreur du modèle {model} : {e.error}. "
+                    f"As-tu bien fait « ollama pull {model} » ?")
         if isinstance(e, (ConnectionError, httpx.HTTPError)):
             return "Le modèle local ne répond pas. Vérifie qu'Ollama est lancé."
         return f"Oups, une erreur inattendue : {e}"
@@ -261,8 +265,8 @@ class Brain:
             try:
                 reply = self._run_one(eng, actions, continuing and i == 0)
                 if problems:
-                    reply["notice"] = (f"{ENGINE_NAMES[order[0]].capitalize()} indisponible ({problems[0]}) : "
-                                       f"réponse de {ENGINE_NAMES[eng]}.")
+                    reply["notice"] = (f"{ENGINE_NAMES[order[0]]} indisponible ({problems[0]}) : "
+                                       f"réponse {FROM_ENGINE[eng]}.")
                 return reply
             except Exception as e:  # filet de sécurité : Atlas ne doit jamais planter
                 problems.append(self._problem(eng, e))
@@ -326,7 +330,7 @@ class Brain:
                 blocks.append({"type": "tool_result", "tool_use_id": c["id"], "content": content,
                                **({"is_error": True} if refused or out.text.startswith("Erreur") else {})})
             self.native.append({"role": "user", "content": blocks})
-        elif engine == "mistral":
+        elif engine == "mistral" and config.MISTRAL_API_KEY:
             for c, out, _ in results:
                 self.native.append({"role": "tool", "tool_call_id": c["id"], "name": c["name"],
                                     "content": out.text})
@@ -359,7 +363,7 @@ class Brain:
             self.native_engine = engine
         text = self.transcript[-1][1]
         paths = [attachments.find(f) for f in self.turn_files]
-        if engine == "mistral":
+        if engine == "mistral" and config.MISTRAL_API_KEY:
             parts, extra = [], ""
             for p in paths:
                 t, imgs = attachments.local_parts(p, attachments.describe(p)["name"])
@@ -483,14 +487,16 @@ class Brain:
     # ------------------------------------------------------------------ #
     #  Cerveau 3 : modèle local (Ollama)
     # ------------------------------------------------------------------ #
-    def _ollama_loop(self, actions: list[str], continuing: bool) -> dict:
+    def _ollama_loop(self, actions: list[str], continuing: bool, engine: str = "local", model: str = "") -> dict:
+        """Modèle sur ce PC via Ollama : qwen2.5 (« local ») ou Mistral (« mistral »)."""
+        model = model or config.OLLAMA_MODEL
         if not continuing:
-            self._prepare("local")
+            self._prepare(engine)
         client = ollama.Client(host=config.OLLAMA_HOST)
 
         for _ in range(MAX_TOOL_ROUNDS):
             response = client.chat(
-                model=config.OLLAMA_MODEL,
+                model=model,
                 messages=[{"role": "system", "content": build_system_prompt(self.voice, self.role)}] + self.native,
                 tools=ollama_tools(self.role),
             )
@@ -498,13 +504,13 @@ class Brain:
             self.native.append(msg)
 
             if not msg.tool_calls:
-                return self._finish("local", msg.content or "", actions)
+                return self._finish(engine, msg.content or "", actions)
 
             calls = [{"id": None, "name": tc.function.name,
                       "args": dict(tc.function.arguments or {})}
                      for tc in msg.tool_calls]
-            paused = self._execute_or_pause("local", calls, actions)
+            paused = self._execute_or_pause(engine, calls, actions)
             if paused:
                 return paused
 
-        return self._finish("local", "J'ai fait beaucoup d'actions d'affilée, je m'arrête là.", actions)
+        return self._finish(engine, "J'ai fait beaucoup d'actions d'affilée, je m'arrête là.", actions)

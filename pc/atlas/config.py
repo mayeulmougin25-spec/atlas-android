@@ -25,7 +25,7 @@ for _var in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"):
 # "auto"   : Claude si une clé est configurée, sinon le modèle local (et bascule
 #            sur le local si Claude ne répond pas, par exemple sans internet)
 # "claude" : toujours Claude
-# "mistral": toujours Mistral (API gratuite de Mistral AI, offre « Experiment »)
+# "mistral": toujours Mistral (sur ce PC via Ollama, ou par l'API payante si MISTRAL_API_KEY est remplie)
 # "local"  : toujours le modèle local (Ollama)
 # En "auto", l'ordre de secours est : Claude -> Mistral -> Ollama.
 MODE = os.getenv("ATLAS_MODE", "auto").lower()
@@ -40,9 +40,11 @@ CLAUDE_EFFORT_TEXT = os.getenv("ATLAS_CLAUDE_EFFORT_TEXT", "medium")
 
 OLLAMA_MODEL = os.getenv("ATLAS_OLLAMA_MODEL", "qwen2.5:7b")
 
-# Mistral : clé gratuite à créer sur console.mistral.ai (offre « Experiment »)
+# Mistral : gratuit sur ce PC via Ollama (« ollama pull mistral »).
+# L'API de Mistral AI (console.mistral.ai) est payante à l'usage : laisse la clé vide pour rester gratuit.
 MISTRAL_API_KEY = os.getenv("MISTRAL_API_KEY", "").strip()
 MISTRAL_MODEL = os.getenv("ATLAS_MISTRAL_MODEL", "mistral-small-latest")
+MISTRAL_LOCAL_MODEL = os.getenv("ATLAS_MISTRAL_LOCAL_MODEL", "mistral").strip()
 
 # --- Création d'images (Stable Diffusion sur ce PC, via Forge / AUTOMATIC1111) ---
 SD_URL = os.getenv("ATLAS_SD_URL", "http://127.0.0.1:7860").rstrip("/")

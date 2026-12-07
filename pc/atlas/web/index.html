@@ -422,7 +422,7 @@ function renderMenu() {
     m.appendChild(menuItem("@crown@Je suis le créateur", async () => { await api("/api/logout", {}); setSession(""); showLogin(); m.classList.remove("open"); }));
   }
   if (ME.role === "admin") {
-    m.appendChild(menuItem("@key@Clé Mistral (cerveau de secours gratuit)", async () => {
+    m.appendChild(menuItem("@key@Clé API Mistral (payante, facultative)", async () => {
       const k = prompt("Colle ta clé API Mistral (console.mistral.ai > API Keys).\nLaisse vide pour la retirer.");
       if (k === null) return;
       try { await api("/api/mistral-key", { key: k }); alert(k.trim() ? "Clé Mistral enregistrée." : "Clé Mistral retirée."); refreshStatus(); }
