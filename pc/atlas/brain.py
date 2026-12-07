@@ -568,6 +568,9 @@ class Brain:
                 model=model,
                 messages=[{"role": "system", "content": self.system_prompt()}] + self.native,
                 tools=ollama_tools(self.role, self.is_code),
+                # Par défaut Ollama ne garde que 2 à 4k jetons : la liste des outils suffit à les
+                # remplir et le début (personnalité, fiche profil…) était coupé.
+                options={"num_ctx": config.OLLAMA_CTX},
             )
             msg = response.message
             self.native.append(msg)

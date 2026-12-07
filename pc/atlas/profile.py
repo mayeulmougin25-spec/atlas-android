@@ -42,4 +42,6 @@ def prompt_block(user: str, who: str = "ton interlocuteur") -> str:
     if not t:
         return ""
     return (f"\n\nFICHE PROFIL — écrite par {who} lui-même, à garder en tête en priorité "
-            f"(elle prime sur la mémoire si elles se contredisent) :\n\"\"\"\n{t}\n\"\"\"\n")
+            f"(elle prime sur la mémoire si elles se contredisent). Tu la connais déjà : ne demande jamais "
+            f"qu'on te la redonne, et si on te demande qui il est ou ce que tu sais de lui, réponds avec :\n"
+            f"\"\"\"\n{t}\n\"\"\"\n")

@@ -103,7 +103,8 @@ class Prefs(context: Context) {
     /** Bloc à mettre dans le prompt système (vide si la fiche est vide). */
     fun profileBlock(): String = profile.trim().takeIf { it.isNotEmpty() }?.let {
         "\n\nFICHE PROFIL — écrite par l'utilisateur lui-même, à garder en tête en priorité " +
-            "(elle prime sur la mémoire si elles se contredisent) :\n\"\"\"\n$it\n\"\"\"\n"
+            "(elle prime sur la mémoire si elles se contredisent). Tu la connais déjà : ne demande jamais " +
+            "qu'on te la redonne, et si on te demande qui il est ou ce que tu sais de lui, réponds avec :\n\"\"\"\n$it\n\"\"\"\n"
     }.orEmpty()
 
     /** Conversations supprimées sur le téléphone, pas encore signalées au PC (id -> date). */

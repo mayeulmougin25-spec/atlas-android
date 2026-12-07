@@ -42,6 +42,7 @@ CLAUDE_EFFORT_VOICE = os.getenv("ATLAS_CLAUDE_EFFORT_VOICE", CLAUDE_EFFORT)
 CLAUDE_EFFORT_TEXT = os.getenv("ATLAS_CLAUDE_EFFORT_TEXT", "medium")
 
 OLLAMA_MODEL = os.getenv("ATLAS_OLLAMA_MODEL", "qwen2.5:7b")
+OLLAMA_CTX = int(os.getenv("ATLAS_OLLAMA_CTX", "16384"))  # taille de la mémoire de travail du modèle local
 
 # Mistral : gratuit sur ce PC via Ollama (« ollama pull mistral »).
 # L'API de Mistral AI (console.mistral.ai) est payante à l'usage : laisse la clé vide pour rester gratuit.
