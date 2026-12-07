@@ -3,6 +3,14 @@ chcp 65001 >nul
 title Atlas
 cd /d "%~dp0"
 
+rem --- Version installee avec Atlas_Setup.exe : Python est fourni ---
+if exist "python\python.exe" (
+    if not exist ".env" copy ".env.example" ".env" >nul
+    "python\python.exe" main.py
+    pause
+    exit /b 0
+)
+
 rem --- 1er lancement : creation de l'environnement Python ---
 if not exist ".venv" (
     echo Installation d'Atlas, patiente une minute...

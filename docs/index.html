@@ -95,9 +95,9 @@
     <h1>Ton assistant personnel,<br><span class="grad">sur ton PC et ton téléphone.</span></h1>
     <p class="sous">Tu lui parles, il agit : il ouvre tes applis, gère ta musique, tes rappels, tes e-mails, crée des documents et répond à tout. En français.</p>
     <div class="boutons">
-      <a class="dl principal" id="dl-windows" href="https://github.com/mayeulmougin25-spec/atlas-android/releases/latest/download/Atlas_PC.zip">
+      <a class="dl principal" id="dl-windows" href="https://github.com/mayeulmougin25-spec/atlas-android/releases/latest/download/Atlas_Setup.exe">
         <svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 5.5 10.5 4.5v7H3zM11.5 4.4 21 3v8.5h-9.5zM3 12.5h7.5v7L3 18.5zM11.5 12.5H21V21l-9.5-1.4z"/></svg>
-        <span>Télécharger pour Windows<small>Gratuit · fichier .zip</small></span>
+        <span>Télécharger pour Windows<small>Gratuit · Windows 10 et 11</small></span>
       </a>
       <a class="dl" id="dl-android" href="https://github.com/mayeulmougin25-spec/atlas-android/releases/latest/download/Atlas.apk">
         <svg viewBox="0 0 24 24" fill="currentColor"><path d="M17.6 9.5 19.4 6.3a.4.4 0 0 0-.7-.4l-1.8 3.2A11 11 0 0 0 12 8a11 11 0 0 0-4.9 1.1L5.3 5.9a.4.4 0 0 0-.7.4l1.8 3.2A9.6 9.6 0 0 0 1.5 17h21a9.6 9.6 0 0 0-4.9-7.5zM7 14.3a1 1 0 1 1 0-2 1 1 0 0 1 0 2zm10 0a1 1 0 1 1 0-2 1 1 0 0 1 0 2z"/></svg>
@@ -131,12 +131,11 @@
       <div class="carte">
         <h3>🪟 Sur Windows</h3>
         <ol>
-          <li>Installe <a href="https://www.python.org/downloads/" target="_blank" rel="noopener">Python</a>
-            <small>Pendant l'installation, coche bien « Add python.exe to PATH ».</small></li>
-          <li>Télécharge <a href="https://github.com/mayeulmougin25-spec/atlas-android/releases/latest/download/Atlas_PC.zip">Atlas_PC.zip</a> et décompresse-le
-            <small>Clic droit sur le fichier → « Extraire tout ».</small></li>
-          <li>Double-clique sur <code>lancer_atlas.bat</code>
-            <small>Le premier lancement prend une minute. Un raccourci « Atlas AI » est créé sur le bureau.</small></li>
+          <li>Télécharge <a href="https://github.com/mayeulmougin25-spec/atlas-android/releases/latest/download/Atlas_Setup.exe">Atlas_Setup.exe</a></li>
+          <li>Ouvre-le et clique sur « Suivant » jusqu'au bout
+            <small>Pas besoin d'être administrateur, ni d'installer autre chose : tout est inclus.</small></li>
+          <li>Lance Atlas avec l'icône « Atlas AI »
+            <small>Sur le bureau ou dans le menu Démarrer.</small></li>
           <li>Choisis le cerveau d'Atlas
             <small><b>Gratuit :</b> installe <a href="https://ollama.com/download" target="_blank" rel="noopener">Ollama</a>. <b>Le plus intelligent :</b> une clé Claude (quelques centimes par jour).</small></li>
         </ol>
@@ -169,6 +168,10 @@
         <p>Tes conversations, ta mémoire et tes fichiers restent sur ton PC. Seule la question que tu poses est envoyée au cerveau choisi (Claude ou Mistral), sauf avec le modèle local, où rien ne sort de ton ordinateur.</p></details>
       <details><summary>Comment mettre Atlas à jour ?</summary>
         <p>Rien à faire : Atlas vérifie tout seul s'il existe une nouvelle version et se met à jour.</p></details>
+      <details><summary>Comment désinstaller Atlas ?</summary>
+        <p>Paramètres Windows → Applications → Atlas AI → Désinstaller. Tes conversations et réglages sont gardés, au cas où tu le réinstalles.</p></details>
+      <details><summary>Je préfère une version sans installateur</summary>
+        <p>Télécharge <a href="https://github.com/mayeulmougin25-spec/atlas-android/releases/latest/download/Atlas_PC.zip">Atlas_PC.zip</a>, installe <a href="https://www.python.org/downloads/" target="_blank" rel="noopener">Python</a> (coche « Add python.exe to PATH »), décompresse le zip et double-clique sur <code>lancer_atlas.bat</code>.</p></details>
       <details><summary>Ça marche sur Mac ou iPhone ?</summary>
         <p>Pas encore : Atlas existe pour Windows et Android pour le moment.</p></details>
     </div>
@@ -189,8 +192,8 @@ fetch("https://api.github.com/repos/mayeulmougin25-spec/atlas-android/releases/l
     const taille = n => { const a = (d.assets || []).find(x => x.name === n); return a ? (a.size / 1048576).toFixed(a.size > 10485760 ? 0 : 1) + " Mo" : ""; };
     const date = new Date(d.published_at).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" });
     document.getElementById("version").textContent = `Version ${d.tag_name} · mise à jour le ${date}`;
-    const w = taille("Atlas_PC.zip"), a = taille("Atlas.apk");
-    if (w) document.querySelector("#dl-windows small").textContent = `Gratuit · .zip · ${w}`;
+    const w = taille("Atlas_Setup.exe"), a = taille("Atlas.apk");
+    if (w) document.querySelector("#dl-windows small").textContent = `Gratuit · Windows 10 et 11 · ${w}`;
     if (a) document.querySelector("#dl-android small").textContent = `Gratuit · .apk · ${a}`;
   }).catch(() => {});
 

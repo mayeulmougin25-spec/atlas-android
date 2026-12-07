@@ -30,24 +30,75 @@ jobs:
           ./gradlew :app:assembleRelease --stacktrace
           cp app/build/outputs/apk/release/app-release.apk Atlas.apk
 
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Atlas-apk
-          path: Atlas.apk
-
       - name: Préparer la version PC
         run: |
           echo "v1.0.${{ github.run_number }}" > pc/VERSION
-          mkdir -p dist && cp -r pc dist/atlas
+          mkdir -p dist && cp -r pc dist/atlas && rm -rf dist/atlas/installer
           (cd dist && zip -qr ../Atlas_PC.zip atlas -x '*/__pycache__/*' '*/.env' '*/data/*' '*/.venv/*')
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Atlas-android-pc
+          path: |
+            Atlas.apk
+            Atlas_PC.zip
+
+  installateur:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Préparer Atlas avec son propre Python
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          "v1.0.${{ github.run_number }}" | Set-Content pc/VERSION -Encoding ascii
+          New-Item -ItemType Directory dist | Out-Null
+          Copy-Item pc dist/atlas -Recurse
+          Remove-Item dist/atlas/installer -Recurse -Force
+          # Python complet et déplaçable (paquet officiel NuGet de python.org)
+          Invoke-WebRequest "https://www.nuget.org/api/v2/package/python/3.12.8" -OutFile python.zip
+          Expand-Archive python.zip python_pkg
+          Move-Item python_pkg/tools dist/atlas/python
+          & dist/atlas/python/python.exe -m ensurepip --upgrade
+          if ($LASTEXITCODE) { throw "ensurepip a échoué" }
+          & dist/atlas/python/python.exe -m pip install --no-warn-script-location --disable-pip-version-check -r pc/requirements.txt
+          if ($LASTEXITCODE) { throw "pip install a échoué" }
+          & dist/atlas/python/python.exe -c "import anthropic, fastapi, uvicorn, ollama, psutil, PIL, docx, openpyxl, matplotlib, fpdf, googleapiclient; print('modules OK')"
+          if ($LASTEXITCODE) { throw "il manque des modules" }
+
+      - name: Fabriquer Atlas_Setup.exe
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress; $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" }
+          $env:ATLAS_VERSION = "1.0.${{ github.run_number }}"
+          & $iscc pc\installer\atlas.iss
+          if ($LASTEXITCODE) { throw "Inno Setup a échoué" }
+          Get-Item out\Atlas_Setup.exe | Format-List Name, Length
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Atlas-setup
+          path: out/Atlas_Setup.exe
+
+  publier:
+    needs: [build, installateur]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
 
       - name: Publier la version (téléchargeable depuis le téléphone)
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.0.${{ github.run_number }}
           name: Atlas v1.0.${{ github.run_number }}
-          body: "**Atlas.apk** : l'appli du téléphone. **Atlas_PC.zip** : Atlas sur le PC. Les deux se mettent à jour tout seuls."
+          body: "**Atlas_Setup.exe** : installer Atlas sur Windows (le plus simple). **Atlas.apk** : l'appli du téléphone. **Atlas_PC.zip** : Atlas sur le PC sans installateur. Tout se met à jour tout seul."
           files: |
+            Atlas_Setup.exe
             Atlas.apk
             Atlas_PC.zip
           make_latest: true

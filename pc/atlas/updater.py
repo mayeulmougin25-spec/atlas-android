@@ -22,7 +22,7 @@ from .config import DATA_DIR, ROOT
 REPO = os.getenv("ATLAS_UPDATE_REPO", "mayeulmougin25-spec/atlas-android")
 AUTO = os.getenv("ATLAS_AUTO_UPDATE", "1") != "0"
 ASSET = "Atlas_PC.zip"
-KEEP = {"data", ".env", ".venv", "__pycache__"}       # jamais remplacés
+KEEP = {"data", ".env", ".venv", "python", "__pycache__"}       # jamais remplacés
 CHECK_EVERY = 3600                                   # toutes les heures
 
 _lock = threading.Lock()
