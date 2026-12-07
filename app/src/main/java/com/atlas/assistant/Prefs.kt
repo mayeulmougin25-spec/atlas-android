@@ -33,6 +33,34 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("wake_word", false)
         set(v) = sp.edit().putBoolean("wake_word", v).apply()
 
+    /** Sensibilité du mot « Atlas » : 0 = faible (défaut), 1 = normale, 2 = forte. */
+    var wakeSensitivity: Int
+        get() = sp.getInt("wake_sensitivity", 0)
+        set(v) = sp.edit().putInt("wake_sensitivity", v).apply()
+
+    /** Ne réagir qu'à la voix enregistrée. */
+    var voiceMatch: Boolean
+        get() = sp.getBoolean("voice_match", false)
+        set(v) = sp.edit().putBoolean("voice_match", v).apply()
+
+    /** Empreintes de la voix (5 enregistrements de « Atlas »). */
+    var voiceprint: List<DoubleArray>
+        get() {
+            val arr = JSONArray(sp.getString("voiceprint", "[]"))
+            return List(arr.length()) { i -> arr.getJSONArray(i).let { v -> DoubleArray(v.length()) { v.getDouble(it) } } }
+        }
+        set(v) = sp.edit().putString("voiceprint", JSONArray(v.map { JSONArray(it.toList()) }).toString()).apply()
+
+    /** Ressemblance moyenne entre tes propres enregistrements (sert à régler le seuil). */
+    var voiceRef: Float
+        get() = sp.getFloat("voice_ref", 0f)
+        set(v) = sp.edit().putFloat("voice_ref", v).apply()
+
+    /** Dernière détection : ressemblance avec ta voix et seuil (pour régler). */
+    var lastVoiceScore: String
+        get() = sp.getString("last_voice_score", "")!!
+        set(v) = sp.edit().putString("last_voice_score", v).apply()
+
     var memory: List<String>
         get() {
             val arr = JSONArray(sp.getString("memory", "[]"))

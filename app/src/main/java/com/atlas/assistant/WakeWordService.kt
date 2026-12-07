@@ -18,6 +18,7 @@ import org.vosk.LibVosk
 import org.vosk.LogLevel
 import org.vosk.Model
 import org.vosk.Recognizer
+import org.vosk.SpeakerModel
 import android.annotation.SuppressLint
 import android.media.AudioFormat
 import android.media.AudioRecord
@@ -37,6 +38,8 @@ class WakeWordService : Service(), AtlasSession.MicGate {
         private const val NOTIF_ID = 1
         private const val MODEL_URL = "https://alphacephei.com/vosk/models/vosk-model-small-fr-0.22.zip"
         private const val MODEL_DIR = "vosk-model-small-fr-0.22"
+        private const val SPK_URL = "https://alphacephei.com/vosk/models/vosk-model-spk-0.4.zip"
+        private const val SPK_DIR = "vosk-model-spk-0.4"
         private const val SAMPLE_RATE = 16000
         private const val MIN_CONF = 0.92
 
@@ -62,6 +65,24 @@ class WakeWordService : Service(), AtlasSession.MicGate {
             }
         }
 
+        /** L'écran des réglages suit l'enregistrement de la voix ici : (nombre fait, message). */
+        @Volatile var enrollListener: ((Int, String) -> Unit)? = null
+        @Volatile var enrollRequested = false
+        const val ENROLL_COUNT = 5
+
+        @Volatile private var instance: WakeWordService? = null
+
+        fun requestEnroll(ctx: Context) {
+            enrollRequested = true
+            val running = instance
+            if (running != null && running.listenThread != null) running.main.post { running.startEnroll() }
+            else start(ctx)   // l'enregistrement commencera dès que l'écoute sera prête
+        }
+
+        fun cancelEnroll() {
+            enrollRequested = false
+        }
+
         fun stop(ctx: Context) {
             ctx.stopService(Intent(ctx, WakeWordService::class.java))
         }
@@ -69,6 +90,8 @@ class WakeWordService : Service(), AtlasSession.MicGate {
 
     private val main = Handler(Looper.getMainLooper())
     private var model: Model? = null
+    private var spkModel: SpeakerModel? = null
+    private val enrolled = mutableListOf<DoubleArray>()
     /** Le fil qui écoute le micro (null = pas d'écoute). */
     @Volatile private var listenThread: Thread? = null
     private var paused = false
@@ -92,6 +115,7 @@ class WakeWordService : Service(), AtlasSession.MicGate {
             return
         }
         AtlasSession.micGate = this
+        instance = this
         LibVosk.setLogLevel(LogLevel.WARNINGS)
         Thread { loadModel() }.start()
     }
@@ -102,9 +126,11 @@ class WakeWordService : Service(), AtlasSession.MicGate {
 
     override fun onDestroy() {
         destroyed = true
+        if (instance === this) instance = null
         if (AtlasSession.micGate === this) AtlasSession.micGate = null
         stopListening()
         runCatching { model?.close() }; model = null
+        runCatching { spkModel?.close() }; spkModel = null
         super.onDestroy()
     }
 
@@ -145,11 +171,23 @@ class WakeWordService : Service(), AtlasSession.MicGate {
             val dir = File(filesDir, MODEL_DIR)
             if (!File(dir, "am").exists()) {
                 updateNotification("Téléchargement du modèle vocal (≈ 40 Mo)…")
-                download(filesDir)
+                download(filesDir, MODEL_URL, MODEL_DIR)
             }
             val m = Model(dir.absolutePath)
             if (destroyed) { m.close(); return }
             model = m
+            // Modèle qui reconnaît QUI parle (≈ 13 Mo) : facultatif, Atlas marche sans
+            spkModel = runCatching {
+                val sd = File(filesDir, SPK_DIR)
+                if (!File(sd, "mfcc.conf").exists()) {
+                    updateNotification("Téléchargement du modèle de voix (≈ 13 Mo)…")
+                    download(filesDir, SPK_URL, SPK_DIR)
+                }
+                SpeakerModel(sd.absolutePath)
+            }.getOrElse {
+                runCatching { File(filesDir, SPK_DIR).deleteRecursively() }
+                null
+            }
             main.post { startListening() }
         } catch (e: Throwable) {
             // Modèle abîmé (téléchargement coupé...) : on l'efface pour le retélécharger la prochaine fois
@@ -158,10 +196,10 @@ class WakeWordService : Service(), AtlasSession.MicGate {
         }
     }
 
-    private fun download(finalTarget: File) {
+    private fun download(finalTarget: File, url: String, dirName: String) {
         // On décompresse dans un dossier temporaire : un téléchargement coupé ne laisse pas de modèle abîmé
         val target = File(finalTarget, "vosk-tmp").apply { deleteRecursively(); mkdirs() }
-        ZipInputStream(URL(MODEL_URL).openStream().buffered()).use { zip ->
+        ZipInputStream(URL(url).openStream().buffered()).use { zip ->
             var entry = zip.nextEntry
             while (entry != null) {
                 val out = File(target, entry.name)
@@ -173,9 +211,9 @@ class WakeWordService : Service(), AtlasSession.MicGate {
                 entry = zip.nextEntry
             }
         }
-        val done = File(finalTarget, MODEL_DIR)
+        val done = File(finalTarget, dirName)
         done.deleteRecursively()
-        if (!File(target, MODEL_DIR).renameTo(done)) throw java.io.IOException("Installation du modèle impossible")
+        if (!File(target, dirName).renameTo(done)) throw java.io.IOException("Installation du modèle impossible")
         target.deleteRecursively()
     }
 
@@ -188,7 +226,10 @@ class WakeWordService : Service(), AtlasSession.MicGate {
         val rec = try {
             // On cherche « atlas » au milieu de mots courants « leurres » : une phrase
             // quelconque (vidéo, conversation) tombe sur les leurres et non sur « atlas ».
-            Recognizer(m, SAMPLE_RATE.toFloat(), GRAMMAR).apply { setWords(true) }
+            Recognizer(m, SAMPLE_RATE.toFloat(), GRAMMAR).apply {
+                setWords(true)
+                spkModel?.let { setSpeakerModel(it) }
+            }
         } catch (e: Exception) {
             updateNotification("Erreur du modèle vocal : ${e.message}"); return
         }
@@ -196,6 +237,46 @@ class WakeWordService : Service(), AtlasSession.MicGate {
         listenThread = t
         t.start()
         updateNotification("Dis « Atlas » pour me parler")
+        if (enrollRequested) startEnroll()
+    }
+
+    // ------------------------------------------------------------------ //
+    //  Enregistrement de ta voix
+    // ------------------------------------------------------------------ //
+    private fun startEnroll() {
+        enrolled.clear()
+        if (spkModel == null) {
+            enrollRequested = false
+            enrollListener?.invoke(-1, "Le modèle de reconnaissance de voix n'a pas pu être téléchargé. " +
+                "Vérifie ta connexion, puis réessaie.")
+            return
+        }
+        enrollListener?.invoke(0, "Dis « Atlas » clairement, puis attends une seconde.")
+    }
+
+    private fun enrollSample(spk: DoubleArray) {
+        enrolled += spk
+        val n = enrolled.size
+        if (n < ENROLL_COUNT) {
+            enrollListener?.invoke(n, "Bien ! Encore ${ENROLL_COUNT - n} fois : dis « Atlas ».")
+            return
+        }
+        // Ressemblance moyenne entre tes enregistrements : sert de référence pour le seuil
+        val sims = mutableListOf<Double>()
+        for (i in enrolled.indices) for (j in i + 1 until enrolled.size) sims += cosine(enrolled[i], enrolled[j])
+        val prefs = AtlasSession.prefs
+        prefs.voiceprint = enrolled.toList()
+        prefs.voiceRef = sims.average().toFloat()
+        prefs.voiceMatch = true
+        enrollRequested = false
+        enrollListener?.invoke(n, "C'est enregistré ✓ Atlas ne réagira plus qu'à ta voix.")
+    }
+
+    private fun cosine(a: DoubleArray, b: DoubleArray): Double {
+        if (a.size != b.size || a.isEmpty()) return 0.0
+        var dot = 0.0; var na = 0.0; var nb = 0.0
+        for (i in a.indices) { dot += a[i] * b[i]; na += a[i] * a[i]; nb += b[i] * b[i] }
+        return if (na == 0.0 || nb == 0.0) 0.0 else dot / Math.sqrt(na * nb)
     }
 
     /**
@@ -263,15 +344,47 @@ class WakeWordService : Service(), AtlasSession.MicGate {
     }
 
     private fun check(json: String) {
-        // Il faut que la phrase COMMENCE par « atlas » (ou « ok atlas »), reconnu avec une forte
-        // certitude : un « atlas » au milieu d'une phrase (vidéo, discussion) est ignoré.
-        val arr = runCatching { JSONObject(json).optJSONArray("result") }.getOrNull() ?: return
+        val obj = runCatching { JSONObject(json) }.getOrNull() ?: return
+        val arr = obj.optJSONArray("result") ?: return
         val words = (0 until arr.length()).map { arr.getJSONObject(it) }.filter { it.optString("word") != "[unk]" }
+        val spk = obj.optJSONArray("spk")?.let { v -> DoubleArray(v.length()) { v.getDouble(it) } }
+
+        // Enregistrement de la voix en cours : on collecte, on ne réveille pas Atlas
+        if (enrollRequested) {
+            val ok = words.any { it.optString("word") == "atlas" && it.optDouble("conf", 0.0) >= 0.7 }
+            if (ok && spk != null && spk.isNotEmpty()) enrollSample(spk)
+            return
+        }
+
+        val prefs = AtlasSession.prefs
+        val level = prefs.wakeSensitivity.coerceIn(0, 2)
         val first = words.indexOfFirst { it.optString("word") == "atlas" }
-        val sure = first == 0 || (first == 1 && words[0].optString("word") == "ok")
-        if (!sure || words[first].optDouble("conf", 0.0) < MIN_CONF) return
+        if (first < 0) return
+        val startsWithAtlas = first == 0 || (first == 1 && words[0].optString("word") == "ok")
+        val conf = words[first].optDouble("conf", 0.0)
+        val accepted = when (level) {
+            // Faible : il faut dire « Atlas » tout seul (puis attendre le bip), avec une grande certitude
+            0 -> startsWithAtlas && words.size <= first + 1 && conf >= 0.97
+            1 -> startsWithAtlas && conf >= 0.94
+            else -> startsWithAtlas && conf >= 0.88
+        }
+        if (!accepted) return
         // Si une vidéo ou de la musique joue sur le téléphone, on ignore (c'est elle qui parle)
         if (getSystemService(android.media.AudioManager::class.java).isMusicActive) return
+
+        // Reconnaissance de ta voix
+        val print = prefs.voiceprint
+        if (prefs.voiceMatch && print.isNotEmpty() && spkModel != null) {
+            if (spk == null || spk.isEmpty()) return
+            val score = print.maxOf { cosine(it, spk) }
+            val ref = prefs.voiceRef.toDouble().takeIf { it > 0.1 } ?: 0.6
+            val factor = when (level) { 0 -> 0.85; 1 -> 0.75; else -> 0.65 }
+            val threshold = (ref * factor).coerceIn(0.3, 0.9)
+            prefs.lastVoiceScore = "ressemblance %.2f, seuil %.2f → %s".format(
+                java.util.Locale.FRANCE, score, threshold, if (score >= threshold) "accepté" else "refusé")
+            if (score < threshold) return
+        }
+
         val now = System.currentTimeMillis()
         if (now - lastTrigger < 3000) return
         lastTrigger = now

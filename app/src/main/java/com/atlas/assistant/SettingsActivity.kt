@@ -92,6 +92,7 @@ class SettingsActivity : Activity() {
             "Au premier lancement, il télécharge un petit modèle vocal (environ 40 Mo).")
         button("Empêcher le téléphone d'endormir Atlas") { askBatteryExemption() }
         note("Samsung : Paramètres > Batterie > Limites d'utilisation en arrière-plan > Applis jamais en veille > ajoute Atlas.")
+        voiceSection()
 
         section("5. Relier ton PC (facultatif)")
         note("Adresse affichée dans la fenêtre d'Atlas sur le PC (même Wi-Fi). Pour qu'Atlas te " +
@@ -135,6 +136,80 @@ class SettingsActivity : Activity() {
         }
         Toast.makeText(this, "Réglages enregistrés", Toast.LENGTH_SHORT).show()
         finish()
+    }
+
+    // --- Sensibilité et reconnaissance de la voix ---
+    private fun voiceSection() {
+        col.addView(TextView(this).apply {
+            text = "Sensibilité"; setTextColor(TEXT); textSize = 15f; typeface = Typeface.DEFAULT_BOLD
+            setPadding(0, dp(14), 0, dp(2))
+        })
+        val labels = listOf(
+            "Faible : dis « Atlas » tout seul, puis attends le bip (recommandé)",
+            "Normale : « Atlas, … » en une phrase",
+            "Forte : réagit plus facilement (plus de fausses alertes)",
+        )
+        val group = android.widget.RadioGroup(this)
+        labels.forEachIndexed { i, l ->
+            group.addView(android.widget.RadioButton(this).apply {
+                id = 1000 + i; text = l; setTextColor(TEXT); textSize = 14f
+            })
+        }
+        group.check(1000 + prefs.wakeSensitivity.coerceIn(0, 2))
+        group.setOnCheckedChangeListener { _, id -> prefs.wakeSensitivity = id - 1000 }
+        col.addView(group)
+
+        col.addView(TextView(this).apply {
+            text = "Reconnaître uniquement ma voix"; setTextColor(TEXT); textSize = 15f; typeface = Typeface.DEFAULT_BOLD
+            setPadding(0, dp(14), 0, dp(2))
+        })
+        val hasPrint = prefs.voiceprint.isNotEmpty()
+        val match = Switch(this).apply {
+            text = "Ne réagir qu'à ma voix"; setTextColor(TEXT)
+            isChecked = prefs.voiceMatch && hasPrint; isEnabled = hasPrint
+            setPadding(0, dp(6), 0, dp(6))
+            setOnCheckedChangeListener { _, on -> prefs.voiceMatch = on }
+        }
+        col.addView(match)
+        note(if (hasPrint) "Ta voix est enregistrée." else "Enregistre d'abord ta voix : tu diras 5 fois « Atlas ».")
+        button(if (hasPrint) "Réenregistrer ma voix" else "Enregistrer ma voix") { enrollVoice() }
+        prefs.lastVoiceScore.takeIf { it.isNotBlank() }?.let { note("Dernière détection : $it") }
+        note("Comme pour Google, ce n'est pas infaillible : une voix très proche de la tienne peut passer, " +
+            "et s'il te refuse trop souvent, réenregistre ta voix dans un endroit calme.")
+    }
+
+    private fun enrollVoice() {
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            askPermissions(); return
+        }
+        if (!prefs.wakeWordEnabled) {
+            prefs.wakeWordEnabled = true
+            wake.isChecked = true
+        }
+        val dialog = android.app.AlertDialog.Builder(this)
+            .setTitle("🎙  Enregistrer ma voix")
+            .setMessage("Préparation de l'écoute… (la 1re fois, un petit téléchargement)")
+            .setNegativeButton("Annuler") { _, _ -> WakeWordService.cancelEnroll() }
+            .setCancelable(false)
+            .create()
+        WakeWordService.enrollListener = { n, msg ->
+            runOnUiThread {
+                if (n < 0 || n >= WakeWordService.ENROLL_COUNT) {
+                    dialog.setMessage(msg)
+                    dialog.getButton(android.app.AlertDialog.BUTTON_NEGATIVE)?.text = "OK"
+                    if (n >= WakeWordService.ENROLL_COUNT) WakeWordService.enrollListener = null
+                } else {
+                    dialog.setMessage("$msg\n\n" + "●".repeat(n) + "○".repeat(WakeWordService.ENROLL_COUNT - n) +
+                        "   ($n/${WakeWordService.ENROLL_COUNT})")
+                }
+            }
+        }
+        dialog.setOnDismissListener {
+            WakeWordService.enrollListener = null
+            if (prefs.voiceprint.isNotEmpty()) recreate()     // pour afficher « voix enregistrée »
+        }
+        dialog.show()
+        WakeWordService.requestEnroll(this)
     }
 
     private fun askPermissions() {
