@@ -368,7 +368,7 @@ class PhoneTools(private val ctx: Context, private val prefs: Prefs) {
     enum class PcState(val description: String) {
         ON("Atlas est allumé sur le PC."),
         OFF("Le PC est allumé mais Atlas est éteint."),
-        UNREACHABLE("Le PC ne répond pas : il est éteint, en veille, ou pas sur le même Wi-Fi."),
+        UNREACHABLE("Le PC ne répond pas : il est éteint ou en veille, ou Tailscale est coupé (sur le PC ou le téléphone)."),
         NOT_SET("L'adresse du PC n'est pas configurée dans les réglages d'Atlas."),
     }
 

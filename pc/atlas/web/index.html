@@ -208,6 +208,8 @@
   #me-menu .note { font-size: 12px; color: var(--muted); padding: 2px 10px 8px; }
   #pin-box { margin: 6px 4px; padding: 12px; border: 1px dashed var(--cyan); border-radius: 10px; text-align: center; font-size: 12.5px; color: var(--muted); }
   #pin-box .pin { font: 700 30px/1.2 Consolas, monospace; letter-spacing: .25em; color: var(--cyan); margin: 4px 0; }
+#pin-box .pin-addr { margin-top: 10px; font-size: 12px; opacity: .85; }
+#pin-box .pin-addr b { display: block; margin: 4px 0; font-size: 14px; color: var(--cyan); user-select: all; word-break: break-all; }
   #setup-banner { display: none; max-width: 760px; margin: 10px auto 0; width: calc(100% - 32px); padding: 10px 14px; border: 1px solid var(--warn); border-radius: 12px; background: rgba(251,191,36,.08); font-size: 13.5px; align-items: center; gap: 12px; }
   #setup-banner.show { display: flex; }
   #setup-banner span { flex: 1; }
@@ -459,7 +461,10 @@ async function showPin() {
   document.getElementById("pin-box")?.remove();
   const box = document.createElement("div"); box.id = "pin-box";
   $("me-menu").insertBefore(box, $("me-menu").children[1]);
-  const draw = () => box.innerHTML = `Sur ton téléphone, ouvre Atlas et tape ce code dans « Code de liaison » :<div class="pin">${r.pin}</div>Valable encore ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
+  const addr = r.tailscale
+    ? `<div class="pin-addr">Adresse du PC à mettre dans les réglages du téléphone (marche partout, via Tailscale) :<b>${r.tailscale}</b></div>`
+    : (r.wifi ? `<div class="pin-addr">Adresse du PC (seulement sur le même Wi-Fi) :<b>${r.wifi}</b>Pour l'utiliser partout, installe Tailscale sur le PC et le téléphone.</div>` : "");
+  const draw = () => box.innerHTML = `Sur ton téléphone, ouvre Atlas et tape ce code dans « Code de liaison » :<div class="pin">${r.pin}</div>Valable encore ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}${addr}`;
   draw(); clearInterval(pinTimer);
   pinTimer = setInterval(() => { left--; if (left <= 0) { clearInterval(pinTimer); box.innerHTML = "Code expiré."; } else draw(); }, 1000);
 }

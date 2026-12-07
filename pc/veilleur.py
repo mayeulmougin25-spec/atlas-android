@@ -85,6 +85,36 @@ class Handler(BaseHTTPRequestHandler):
         return self._json(200, {"ok": True, "deja": False})
 
 
+def keep_awake_on_power():
+    """Tant que le PC est branché, Windows ne se met pas en veille tout seul :
+    le téléphone peut donc le joindre à tout moment. Sur batterie, rien ne change.
+    (Fermer le capot reste géré par les options d'alimentation de Windows.)"""
+    if os.name != "nt" or os.getenv("ATLAS_ANTI_VEILLE", "1") != "1":
+        return
+    import ctypes
+
+    class _Power(ctypes.Structure):
+        _fields_ = [("ACLineStatus", ctypes.c_ubyte), ("BatteryFlag", ctypes.c_ubyte),
+                    ("BatteryLifePercent", ctypes.c_ubyte), ("SystemStatusFlag", ctypes.c_ubyte),
+                    ("BatteryLifeTime", ctypes.c_ulong), ("BatteryFullLifeTime", ctypes.c_ulong)]
+
+    ES_CONTINUOUS, ES_SYSTEM_REQUIRED = 0x80000000, 0x00000001
+
+    def loop():
+        awake = None
+        while True:
+            st = _Power()
+            plugged = bool(ctypes.windll.kernel32.GetSystemPowerStatus(ctypes.byref(st))) and st.ACLineStatus == 1
+            if plugged != awake:
+                flags = ES_CONTINUOUS | (ES_SYSTEM_REQUIRED if plugged else 0)
+                ctypes.windll.kernel32.SetThreadExecutionState(flags)
+                awake = plugged
+                print(time.strftime("%d/%m %H:%M:%S"), "Anti-veille", "actif (branché)" if plugged else "inactif (batterie)")
+            time.sleep(60)
+
+    threading.Thread(target=loop, daemon=True).start()
+
+
 def main():
     try:
         srv = ThreadingHTTPServer(("0.0.0.0", PORT), Handler)
@@ -92,6 +122,7 @@ def main():
         print("Le veilleur tourne déjà.")
         return
     print(time.strftime("%d/%m %H:%M:%S"), f"Veilleur prêt sur le port {PORT}")
+    keep_awake_on_power()
     srv.serve_forever()
 
 

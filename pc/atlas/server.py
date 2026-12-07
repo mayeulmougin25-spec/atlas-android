@@ -144,7 +144,8 @@ def pair(body: CodeIn):
 
 @app.post("/api/pin")
 def make_pin(u: dict = Depends(admin)):
-    return accounts.new_pin()
+    from . import netinfo
+    return {**accounts.new_pin(), **netinfo.addresses(config.PORT)}
 
 
 @app.post("/api/logout")

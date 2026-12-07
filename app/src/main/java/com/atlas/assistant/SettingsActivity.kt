@@ -111,6 +111,9 @@ class SettingsActivity : Activity() {
             "reconnaisse comme son créateur : sur le PC, clique sur ta photo > « Lier un appareil » " +
             "et tape ici le code à 6 chiffres.")
         pcUrl = field("Adresse du PC, ex : http://192.168.1.20:8765", prefs.pcUrl)
+        note("Pour joindre le PC de partout (pas seulement sur ton Wi-Fi) : installe Tailscale sur le PC et " +
+            "sur le téléphone avec le même compte, puis mets ici l'adresse Tailscale du PC (elle commence par 100.). " +
+            "Tu la trouves sur le PC : ta photo > « Lier un appareil ».")
         pcCode = field("Code de liaison (6 chiffres)", prefs.pcCode)
 
         col.addView(Switch(this).apply {
@@ -142,7 +145,10 @@ class SettingsActivity : Activity() {
         prefs.userName = name.text.toString()
         var url = pcUrl.text.toString().trim()
         if (url.isNotEmpty() && !url.startsWith("http")) url = "http://$url"
-        prefs.pcUrl = url.substringBefore("/#")
+        url = url.substringBefore("/#").substringBefore("#").trimEnd('/')
+        // Adresse sans port (ex : http://100.101.102.103) : on ajoute celui d'Atlas
+        if (url.isNotEmpty() && !Regex("^https?://[^/]+:\\d+$").matches(url)) url = "$url:8765"
+        prefs.pcUrl = url
         // Si l'utilisateur a collé l'adresse complète du PC (avec #code=...), on récupère le code
         val codeFromUrl = pcUrl.text.toString().substringAfter("#code=", "")
         val newCode = pcCode.text.toString().ifBlank { codeFromUrl }.trim()
