@@ -32,6 +32,8 @@ brains: dict[str, Brain] = {}  # un cerveau (et un historique) par personne
 
 # Mises à jour automatiques (on attend qu'Atlas ne soit pas en train de répondre)
 updater.start_background(busy=lambda: Brain.lock.locked())
+from . import ears  # noqa: E402
+ears.start_if_installed()
 
 
 # --- Qui est connecté ? -----------------------------------------------------
@@ -102,6 +104,40 @@ class CodeIn(BaseModel):
 @app.get("/")
 def index():
     return FileResponse(WEB / "index.html")
+
+
+class ListenIn(BaseModel):
+    max_wait: float = 8.0
+
+
+def local_admin(request: Request, u: dict = Depends(admin)) -> dict:
+    """Le micro du PC n'est utilisable que depuis le PC lui-même."""
+    if not is_local(request):
+        raise HTTPException(403, "Le micro du PC ne s'utilise que sur le PC")
+    return u
+
+
+@app.get("/api/ears")
+def ears_status(u: dict = Depends(local_admin)):
+    return ears.status()
+
+
+@app.post("/api/ears/prepare")
+def ears_prepare(u: dict = Depends(local_admin)):
+    ears.prepare()
+    return ears.status()
+
+
+@app.post("/api/listen")
+def listen(body: ListenIn, u: dict = Depends(local_admin)):
+    """Écoute une phrase au micro du PC (transcrite sur le PC avec Whisper)."""
+    return ears.listen(max_wait=min(max(body.max_wait, 1.0), 30.0))
+
+
+@app.post("/api/listen/cancel")
+def listen_cancel(u: dict = Depends(local_admin)):
+    ears.cancel()
+    return {"ok": True}
 
 
 @app.get("/live")

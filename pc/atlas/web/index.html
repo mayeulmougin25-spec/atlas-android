@@ -871,7 +871,43 @@ function micUnavailable() {
     : "Sur le téléphone, le micro du navigateur est bloqué en connexion locale (http). Astuce : touche le micro de ton clavier (Gboard) pour dicter ton message.");
 }
 
+// ---------- Oreilles du PC : le micro est écouté par Atlas lui-même (Whisper), sans Edge ----------
+const useEars = () => !!(ME && ME.is_local && ME.role === "admin");
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+let earsNotified = false;
+async function earsReady() {
+  let st = await api("/api/ears");
+  if (st.status === "ready") return true;
+  if (st.status === "absent" || st.status === "error") st = await api("/api/ears/prepare", {});
+  if (!earsNotified || st.status === "error") {
+    addMessage("atlas", st.message || "Je prépare la reconnaissance vocale…", { error: st.status === "error" });
+    earsNotified = true;
+  }
+  if (st.status === "error") return false;
+  setState("thinking", "Préparation du micro…");
+  for (let i = 0; i < 900; i++) {           // jusqu'à 30 min (téléchargement du modèle)
+    await sleep(2000);
+    st = await api("/api/ears");
+    if (st.status === "ready") { addMessage("atlas", "C'est prêt, je t'écoute maintenant avec le micro du PC."); return true; }
+    if (st.status === "error") { addMessage("atlas", st.message, { error: true }); setState("", "En ligne"); return false; }
+  }
+  return false;
+}
+async function earsListenOnce() {
+  if (!(await earsReady())) return setState("", "En ligne");
+  if (wakeMode) toggleWake();
+  speechSynthesis.cancel();
+  $("mic").classList.add("rec"); setState("listening", "Je t'écoute…");
+  try {
+    const r = await api("/api/listen", { max_wait: 8 });
+    if (r.error) addMessage("atlas", r.error, { error: true });
+    else if (r.text) { $("mic").classList.remove("rec"); return send(r.text, true); }
+  } catch (e) { addMessage("atlas", "Écoute impossible : " + e.message, { error: true }); }
+  finally { $("mic").classList.remove("rec"); if (!busy) setState("", "En ligne"); }
+}
+
 function listenOnce() {
+  if (useEars()) return earsListenOnce();
   if (!micAvailable) return micUnavailable();
   if (wakeMode) toggleWake();
   speechSynthesis.cancel();
@@ -891,30 +927,53 @@ $("mic").onclick = listenOnce;
 core.onclick = listenOnce;
 
 let wakeMode = false, wakeRec = null, awaitingCommand = false, wakePaused = false;
+function wakeHeard(t) {
+  const idx = t.toLowerCase().search(/\batlas\b/);
+  if (awaitingCommand) { awaitingCommand = false; return send(t, true); }
+  if (idx === -1) return;
+  const command = t.slice(idx + 5).replace(/^[\s,.!?]+/, "");
+  if (command.length > 1) send(command, true);
+  else { awaitingCommand = true; speak("Oui ?"); setTimeout(() => awaitingCommand = false, 8000); }
+}
+async function earsWake() {
+  if (!(await earsReady())) { wakeMode = false; $("wake-btn").classList.remove("on"); return; }
+  setState("listening", "J'écoute… dis « Atlas »");
+  while (wakeMode) {
+    if (wakePaused || busy || speaking) { await sleep(300); continue; }
+    let r;
+    try { r = await api("/api/listen", { max_wait: 15 }); } catch { await sleep(2000); continue; }
+    if (!wakeMode) break;
+    if (r.error) { addMessage("atlas", r.error, { error: true }); toggleWake(); break; }
+    if (r.text && !wakePaused) wakeHeard(r.text);
+  }
+}
 function startWake() {
+  if (useEars()) { wakeRec = null; return earsWake(); }
   wakeRec = new SR();
   wakeRec.lang = "fr-FR"; wakeRec.continuous = true; wakeRec.interimResults = false;
-  wakeRec.onresult = (e) => {
-    const t = e.results[e.results.length - 1][0].transcript.trim();
-    const idx = t.toLowerCase().search(/\batlas\b/);
-    if (awaitingCommand) { awaitingCommand = false; return send(t, true); }
-    if (idx === -1) return;
-    const command = t.slice(idx + 5).replace(/^[\s,.!?]+/, "");
-    if (command.length > 1) send(command, true);
-    else { awaitingCommand = true; speak("Oui ?"); setTimeout(() => awaitingCommand = false, 8000); }
-  };
+  wakeRec.onresult = (e) => wakeHeard(e.results[e.results.length - 1][0].transcript.trim());
   wakeRec.onend = () => { if (wakeMode && !wakePaused) try { wakeRec.start(); } catch {} };
   wakeRec.onerror = (e) => { if (e.error === "not-allowed") { addMessage("atlas", "Accès au micro refusé.", { error: true }); toggleWake(); } };
   wakeRec.start();
 }
-function pauseWake() { if (wakeMode && wakeRec) { wakePaused = true; try { wakeRec.stop(); } catch {} } }
-function resumeWake() { if (wakeMode && wakeRec && wakePaused) { wakePaused = false; try { wakeRec.start(); } catch {} } }
+function pauseWake() {
+  if (wakeMode && !wakeRec) { wakePaused = true; api("/api/listen/cancel", {}).catch(() => {}); return; }
+  if (wakeMode && wakeRec) { wakePaused = true; try { wakeRec.stop(); } catch {} }
+}
+function resumeWake() {
+  if (wakeMode && !wakeRec) { wakePaused = false; return; }
+  if (wakeMode && wakeRec && wakePaused) { wakePaused = false; try { wakeRec.start(); } catch {} }
+}
 function toggleWake() {
-  if (!micAvailable) return micUnavailable();
+  if (!useEars() && !micAvailable) return micUnavailable();
   wakeMode = !wakeMode;
   $("wake-btn").classList.toggle("on", wakeMode);
-  if (wakeMode) { startWake(); setState("listening", "J'écoute… dis « Atlas »"); }
-  else { wakePaused = false; try { wakeRec?.stop(); } catch {} setState("", "En ligne"); }
+  if (wakeMode) { wakePaused = false; startWake(); setState("listening", "J'écoute… dis « Atlas »"); }
+  else {
+    wakePaused = false; try { wakeRec?.stop(); } catch {}
+    if (useEars()) api("/api/listen/cancel", {}).catch(() => {});
+    setState("", "En ligne");
+  }
 }
 $("wake-btn").onclick = toggleWake;
 

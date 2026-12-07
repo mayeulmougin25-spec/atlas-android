@@ -14,7 +14,7 @@
   .core { position: relative; width: 54px; height: 54px; flex: none; cursor: pointer; }
   .core .ring { position: absolute; inset: 0; border-radius: 50%; border: 2px solid var(--cyan); background: rgba(56,189,248,.12); transition: transform .12s; }
   .core img { position: absolute; inset: 8px; width: 38px; height: 38px; border-radius: 50%; background: #fff; padding: 3px; box-shadow: 0 0 12px rgba(56,189,248,.5); }
-  .core.listening .ring { animation: pulse 1.6s ease-in-out infinite; }
+  .core.listening .ring { transition: transform .15s; }
   .core.looking .ring { border-color: #fff; background: rgba(255,255,255,.12); animation: pulse .6s ease-in-out infinite; }
   .core.speaking .ring { animation: pulse .45s ease-in-out infinite; box-shadow: 0 0 18px rgba(56,189,248,.6); }
   .core.paused .ring { border-color: var(--muted); background: transparent; }
@@ -98,28 +98,48 @@ function say(text, then) {
   speechSynthesis.speak(u);
 }
 
-// ---------- Voix : Atlas écoute en continu ----------
-const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-let rec = null;
-function listen() {
-  if (!SR) { show("Ce navigateur ne gère pas la reconnaissance vocale : utilise Edge ou Chrome.", true); return setMode("paused"); }
-  setMode("listening");
-  if (rec) return;
-  rec = new SR();
-  rec.lang = "fr-FR"; rec.continuous = true; rec.interimResults = true;
-  rec.onresult = (e) => {
-    const r = e.results[e.results.length - 1];
-    const t = r[0].transcript.trim();
-    if (!t) return;
-    $("heard").textContent = "« " + t + " »";
-    lastActivity = Date.now();
-    if (r.isFinal) ask(t, false);
-  };
-  rec.onerror = (e) => { if (e.error === "not-allowed") { show("Micro bloqué. Va dans Edge sur edge://settings/content/microphone, autorise localhost:8765, puis rouvre le Live. Vérifie aussi dans Windows : Paramètres > Confidentialité > Microphone.", true); setMode("paused"); } };
-  rec.onend = () => { rec = null; if (mode === "listening" && !busy) setTimeout(() => mode === "listening" && listen(), 250); };
-  try { rec.start(); } catch { rec = null; }
+// ---------- Voix : Atlas écoute en continu (micro du PC, transcrit par Atlas avec Whisper) ----------
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+async function get(path) {
+  const res = await fetch(path, { headers: { "X-Atlas-Session": SESSION } });
+  if (!res.ok) throw new Error(res.status === 401 ? "Ouvre d'abord Atlas et connecte-toi." : "Erreur " + res.status);
+  return res.json();
 }
-function stopRec() { if (rec) { const r = rec; rec = null; try { r.abort(); } catch {} } }
+let earsOk = false, looping = false;
+async function prepareEars() {
+  let st = await get("/api/ears");
+  if (st.status === "absent" || st.status === "error") st = await api("/api/ears/prepare");
+  while (st.status !== "ready") {
+    if (st.status === "error") { show(st.message, true); setMode("paused"); return false; }
+    show(st.message || "Je prépare le micro…"); $("state").textContent = "Préparation du micro…";
+    await sleep(2000); st = await get("/api/ears");
+  }
+  return true;
+}
+// L'anneau suit le volume de ta voix : tu vois tout de suite si le micro t'entend
+setInterval(async () => {
+  if (mode !== "listening" || !earsOk) return;
+  try { const st = await get("/api/ears"); const k = 1 + Math.min(st.level, 1) * 0.35;
+        $("core").querySelector(".ring").style.transform = `scale(${k})`; } catch {}
+}, 200);
+
+async function listen() {
+  setMode("listening");
+  if (looping) return;
+  looping = true;
+  try {
+    if (!earsOk) { earsOk = await prepareEars(); if (!earsOk) return; setMode("listening"); show("Je t'écoute. Parle-moi quand tu veux."); }
+    while (mode === "listening") {
+      let r;
+      try { r = await api("/api/listen", { max_wait: 10 }); }
+      catch (e) { show(e.message, true); await sleep(2000); continue; }
+      if (mode !== "listening") break;
+      if (r.error) { show(r.error, true); setMode("paused"); break; }
+      if (r.text) { $("heard").textContent = "« " + r.text + " »"; lastActivity = Date.now(); looping = false; return ask(r.text, false); }
+    }
+  } finally { looping = false; $("core").querySelector(".ring").style.transform = ""; }
+}
+function stopRec() { api("/api/listen/cancel").catch(() => {}); }
 
 // ---------- Questions ----------
 async function ask(text, spontaneous) {
@@ -160,7 +180,12 @@ window.addEventListener("pagehide", end);
 
 // ---------- Démarrage ----------
 speechSynthesis.getVoices();
-setTimeout(() => { show("Je regarde ton écran. Parle-moi quand tu veux."); say("Je regarde ton écran. Parle-moi quand tu veux."); }, 400);
+setTimeout(async () => {
+  earsOk = await prepareEars().catch(e => { show(e.message, true); return false; });
+  if (!earsOk) return;
+  show("Je regarde ton écran. Parle-moi quand tu veux.");
+  say("Je regarde ton écran. Parle-moi quand tu veux.");
+}, 300);
 </script>
 </body>
 </html>
