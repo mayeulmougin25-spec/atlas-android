@@ -166,6 +166,7 @@ class MainActivity : Activity() {
             addView(title); addView(stateView)
         }
         header.addView(titles, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        header.addView(iconButton(R.drawable.ic_live, "Atlas Live (caméra)") { openLive() })
         header.addView(iconButton(R.drawable.ic_edit, "Nouvelle conversation") { newConversation() })
         root.addView(header)
 
@@ -261,6 +262,11 @@ class MainActivity : Activity() {
             setImageResource(R.drawable.atlas_emblem)
             scaleType = ImageView.ScaleType.FIT_CENTER
         }, FrameLayout.LayoutParams((size * 0.82).toInt(), (size * 0.82).toInt(), Gravity.CENTER))
+    }
+
+    private fun openLive() {
+        AtlasSession.stopAll()
+        startActivity(Intent(this, LiveActivity::class.java))
     }
 
     private fun newConversation() {

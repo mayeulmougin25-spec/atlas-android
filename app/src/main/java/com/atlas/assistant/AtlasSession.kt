@@ -78,6 +78,8 @@ object AtlasSession {
     val listeners = mutableSetOf<() -> Unit>()
 
     /** Le service de mot d'activation libère / reprend le micro grâce à ça. */
+    private val LIVE = Regex("\\b(mode live|passe en live|passer en live|atlas live|lance le live|regarde (autour de moi|ce que je (te )?montre|avec la caméra))")
+
     interface MicGate { fun pause(); fun resume() }
     var micGate: MicGate? = null
 
@@ -209,6 +211,12 @@ object AtlasSession {
     fun send(text: String, viaVoice: Boolean = false, files: List<Picked> = emptyList()): Boolean {
         val t = text.trim()
         if ((t.isEmpty() && files.isEmpty()) || state == State.THINKING) return false
+        if (files.isEmpty() && LIVE.containsMatchIn(t.lowercase(Locale.FRANCE))) {
+            // « Passe en live », « mode live », « regarde autour de moi »… : on ouvre Atlas Live
+            stopAll()
+            app.startActivity(Intent(app, LiveActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            return true
+        }
         voiceMode = viaVoice
         val others = files.filter { !it.isImage }.joinToString("\n") { "Pièce jointe : ${it.name}" }
         entries += Entry(fromUser = true, text = listOf(t, others).filter { it.isNotBlank() }.joinToString("\n"),
