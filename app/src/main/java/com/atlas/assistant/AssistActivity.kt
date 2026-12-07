@@ -54,7 +54,7 @@ class AssistActivity : Activity() {
     private lateinit var heard: TextView
     private lateinit var answer: TextView
     private lateinit var extras: LinearLayout
-    private lateinit var mic: Button
+    private lateinit var mic: android.widget.ImageButton
     private val main = Handler(Looper.getMainLooper())
     private var startCount = 0          // messages déjà là quand la fenêtre s'est ouverte
     private var touched = false         // l'utilisateur lit : on ne ferme pas tout seul
@@ -149,7 +149,14 @@ class AssistActivity : Activity() {
             startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             finish()
         })
-        head.addView(small("✕") { close() })
+        head.addView(android.widget.ImageButton(this).apply {
+            setImageResource(R.drawable.ic_close); contentDescription = "Fermer"
+            imageTintList = android.content.res.ColorStateList.valueOf(TEXT)
+            background = GradientDrawable().apply { setColor(BG); cornerRadius = dp(10).toFloat(); setStroke(dp(1), Color.parseColor("#3338BDF8")) }
+            setPadding(dp(8), dp(8), dp(8), dp(8)); scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+            layoutParams = LinearLayout.LayoutParams(dp(36), dp(36)).apply { setMargins(dp(6), 0, 0, 0) }
+            setOnClickListener { close() }
+        })
         panel.addView(head)
 
         heard = TextView(this).apply {
@@ -174,8 +181,9 @@ class AssistActivity : Activity() {
             if (scroll.height > max) scroll.layoutParams = scroll.layoutParams.apply { height = max }
         }
 
-        mic = Button(this).apply {
-            textSize = 22f
+        mic = android.widget.ImageButton(this).apply {
+            contentDescription = "Parler"; scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+            setPadding(dp(18), dp(18), dp(18), dp(18))
             setOnClickListener {
                 touched = true
                 if (AtlasSession.state == State.LISTENING || AtlasSession.state == State.SPEAKING) AtlasSession.stopAll()
@@ -202,8 +210,8 @@ class AssistActivity : Activity() {
     private fun render() {
         val s = AtlasSession.state
         stateView.text = s.label
-        mic.text = if (s == State.LISTENING || s == State.SPEAKING) "■" else "🎙"
-        mic.setTextColor(if (s == State.LISTENING) BG else CYAN)
+        mic.setImageResource(if (s == State.LISTENING || s == State.SPEAKING) R.drawable.ic_stop else R.drawable.ic_mic)
+        mic.imageTintList = android.content.res.ColorStateList.valueOf(if (s == State.LISTENING) BG else CYAN)
         mic.background = GradientDrawable().apply {
             shape = GradientDrawable.OVAL; setColor(if (s == State.LISTENING) OK else BG); setStroke(dp(2), CYAN)
         }

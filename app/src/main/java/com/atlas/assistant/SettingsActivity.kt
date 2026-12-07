@@ -199,7 +199,7 @@ class SettingsActivity : Activity() {
             wake.isChecked = true
         }
         val dialog = android.app.AlertDialog.Builder(this)
-            .setTitle("🎙  Enregistrer ma voix")
+            .setTitle("Enregistrer ma voix")
             .setMessage("Préparation de l'écoute… (la 1re fois, un petit téléchargement)")
             .setNegativeButton("Annuler") { _, _ -> WakeWordService.cancelEnroll() }
             .setCancelable(false)
@@ -236,7 +236,7 @@ class SettingsActivity : Activity() {
     private fun askBatteryExemption() {
         val pm = getSystemService(PowerManager::class.java)
         if (pm.isIgnoringBatteryOptimizations(packageName)) {
-            Toast.makeText(this, "C'est déjà fait 👍", Toast.LENGTH_SHORT).show(); return
+            Toast.makeText(this, "C'est déjà fait.", Toast.LENGTH_SHORT).show(); return
         }
         open(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")))
     }

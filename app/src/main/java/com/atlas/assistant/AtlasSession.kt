@@ -170,7 +170,7 @@ object AtlasSession {
         val t = text.trim()
         if ((t.isEmpty() && files.isEmpty()) || state == State.THINKING) return false
         voiceMode = viaVoice
-        val others = files.filter { !it.isImage }.joinToString("\n") { "📎 ${it.name}" }
+        val others = files.filter { !it.isImage }.joinToString("\n") { "Pièce jointe : ${it.name}" }
         entries += Entry(fromUser = true, text = listOf(t, others).filter { it.isNotBlank() }.joinToString("\n"),
             images = files.filter { it.isImage }.map { it.path })
         setState(State.THINKING)

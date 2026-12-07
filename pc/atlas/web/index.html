@@ -29,6 +29,9 @@
     mask-image: radial-gradient(ellipse at center, #000 10%, transparent 75%);
   }
   button { font: inherit; }
+  .ico { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; vertical-align: -3.5px; }
+  .ghost .ico { width: 20px; height: 20px; }
+  .ghost, .round { display: inline-grid; place-items: center; }
 
   /* --- Mise en page façon Claude / ChatGPT : panneau à gauche, conversation au centre --- */
   #layout { flex: 1; display: flex; min-height: 0; position: relative; z-index: 1; }
@@ -44,6 +47,7 @@
   .ghost.on { color: var(--cyan); }
   #new-conv { display: flex; align-items: center; gap: 10px; margin: 6px 8px 8px; padding: 9px 10px; border-radius: 10px; border: none; background: none; color: var(--text); cursor: pointer; text-align: left; font-size: 14px; }
   #new-conv:hover { background: rgba(56,189,248,.1); }
+  #new-conv .plus .ico { width: 15px; height: 15px; }
   #new-conv .plus { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: rgba(56,189,248,.16); color: var(--cyan); font-size: 15px; }
   #conv-list { flex: 1; overflow-y: auto; padding: 0 8px 12px; }
   .conv { display: flex; align-items: center; gap: 6px; padding: 7px 10px; border-radius: 8px; cursor: pointer; color: #c3d2e4; font-size: 13.5px; }
@@ -56,6 +60,8 @@
   .side-bottom { border-top: 1px solid var(--line); padding: 8px; }
   #me-btn { display: flex; align-items: center; gap: 10px; width: 100%; background: none; border: none; color: var(--text); border-radius: 10px; padding: 7px 8px; cursor: pointer; font-size: 14px; text-align: left; }
   #me-btn:hover { background: rgba(56,189,248,.1); }
+  #me-btn .av .ico { width: 17px; height: 17px; color: var(--muted); }
+  #me-btn.admin .av .ico { color: var(--warn); }
   #me-btn img, #me-btn .av { width: 30px; height: 30px; border-radius: 50%; object-fit: cover; background: #1e293b; display: grid; place-items: center; font-size: 15px; flex-shrink: 0; }
   #me-btn .label { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #me-btn.admin img, #me-btn.admin .av { box-shadow: 0 0 0 2px rgba(251,191,36,.6); }
@@ -114,7 +120,7 @@
   .msg.event .bubble { background: rgba(251,191,36,.12); border: 1px solid var(--warn); border-radius: 14px; padding: 10px 15px; }
   .actions { display: flex; gap: 2px; margin-top: 6px; opacity: 0; transition: opacity .15s; }
   .msg:hover .actions, .msg.atlas:last-child .actions { opacity: 1; }
-  .actions button { background: none; border: none; color: var(--muted); cursor: pointer; border-radius: 7px; padding: 4px 7px; font-size: 13px; }
+  .actions button { display: inline-flex; align-items: center; gap: 5px; background: none; border: none; color: var(--muted); cursor: pointer; border-radius: 7px; padding: 4px 7px; font-size: 13px; }
   .actions button:hover { background: rgba(56,189,248,.1); color: var(--text); }
   .meta { font-size: 11.5px; color: var(--muted); margin-top: 6px; }
   .meta code { color: var(--cyan-soft); font-size: 11px; background: none; padding: 0; }
@@ -142,6 +148,7 @@
   /* Pièces jointes et fichiers créés */
   .thumbs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 6px; justify-content: flex-end; }
   .thumbs img { max-width: 180px; max-height: 140px; border-radius: 10px; border: 1px solid var(--line); cursor: zoom-in; object-fit: cover; }
+  .file-chip .ico { width: 15px; height: 15px; color: var(--cyan-soft); }
   .file-chip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel-solid); color: var(--text); text-decoration: none; font-size: 13px; }
   .file-chip:hover { border-color: var(--cyan); }
   .outputs { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; max-width: 92%; }
@@ -169,7 +176,9 @@
   .round { width: 36px; height: 36px; border-radius: 50%; border: none; background: none; color: var(--muted); font-size: 17px; cursor: pointer; flex-shrink: 0; display: grid; place-items: center; }
   .round:hover { background: rgba(56,189,248,.1); color: var(--text); }
   .round.rec { background: var(--ok); color: #04210f; animation: breathe 1s infinite; }
-  #send { background: var(--cyan); color: #04121f; font-size: 18px; font-weight: 700; }
+  #send { background: var(--cyan); color: #04121f; }
+  #send .ico { stroke-width: 2.5; }
+  .crown .ico, .warn-ico .ico { width: 15px; height: 15px; color: var(--warn); }
   #send:hover { background: var(--cyan-soft); }
   .disclaimer { text-align: center; font-size: 11.5px; color: var(--muted); margin-top: 7px; }
   #drop { position: fixed; inset: 0; background: rgba(5,8,15,.85); border: 3px dashed var(--cyan); z-index: 20; display: none; align-items: center; justify-content: center; font-size: 22px; color: var(--cyan); }
@@ -191,7 +200,7 @@
   #me-menu .who { padding: 10px; border-bottom: 1px solid var(--line); margin-bottom: 6px; font-size: 13px; color: var(--muted); }
   #me-menu .who b { color: var(--text); font-size: 14.5px; display: block; }
   #me-menu .crown { color: var(--warn); }
-  #me-menu button { display: block; width: 100%; text-align: left; background: none; border: none; color: var(--text); padding: 9px 10px; border-radius: 8px; cursor: pointer; font-size: 13.5px; }
+  #me-menu button { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; background: none; border: none; color: var(--text); padding: 9px 10px; border-radius: 8px; cursor: pointer; font-size: 13.5px; }
   #me-menu button:hover { background: rgba(56,189,248,.1); }
   #me-menu button:disabled { color: var(--muted); cursor: default; background: none; }
   #me-menu .note { font-size: 12px; color: var(--muted); padding: 2px 10px 8px; }
@@ -243,19 +252,19 @@
   <aside id="sidebar">
     <div class="side-top">
       <h1 class="brand"><span class="emblem-badge"><img src="/assets/logo_emblem.png" alt=""></span><span>ATLAS<span class="ai"> AI</span></span></h1>
-      <button class="ghost" id="side-close" title="Fermer le panneau">⟨</button>
+      <button class="ghost" id="side-close" title="Fermer le panneau"><i data-icon="panel"></i></button>
     </div>
-    <button id="new-conv"><span class="plus">＋</span> Nouvelle conversation</button>
+    <button id="new-conv"><span class="plus"><i data-icon="plus"></i></span> Nouvelle conversation</button>
     <div id="conv-list"></div>
     <div class="side-bottom">
-      <button id="me-btn" title="Mon compte"><span class="av">👤</span><span class="label">…</span></button>
+      <button id="me-btn" title="Mon compte"><span class="av"><i data-icon="user"></i></span><span class="label">…</span></button>
     </div>
   </aside>
 
   <div id="main" class="empty">
     <header>
-      <button class="ghost" id="menu-btn" title="Afficher les conversations">☰</button>
-      <button class="ghost" id="hdr-new" title="Nouvelle conversation">✎</button>
+      <button class="ghost" id="menu-btn" title="Afficher les conversations"><i data-icon="menu"></i></button>
+      <button class="ghost" id="hdr-new" title="Nouvelle conversation"><i data-icon="edit"></i></button>
       <span class="hdr-brand"><span class="emblem-badge"><img src="/assets/logo_emblem.png" alt=""></span></span>
       <span class="model">
         <select id="engine" title="Cerveau utilisé">
@@ -268,11 +277,11 @@
       <span class="spacer"></span>
       <span id="hdr-core"></span>
       <span class="spacer"></span>
-      <button class="ghost" id="voice-btn" title="Lire les réponses à voix haute">🔊</button>
-      <button class="ghost" id="wake-btn" title="Écoute permanente : dis « Atlas, ... »">👂</button>
+      <button class="ghost" id="voice-btn" title="Lire les réponses à voix haute"><i data-icon="volume"></i></button>
+      <button class="ghost" id="wake-btn" title="Écoute permanente : dis « Atlas, ... »"><i data-icon="wave"></i></button>
     </header>
 
-    <div id="setup-banner"><span>👑 <b>Dernière étape :</b> connecte ton compte Google pour qu'Atlas te reconnaisse comme son créateur et accède à Gmail, Agenda et Drive.</span><a class="gbtn" id="setup-google" href="/oauth/google/start"><svg viewBox="0 0 48 48"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3 0 5.8 1.1 7.9 3l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3 0 5.8 1.1 7.9 3l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg> Connecter</a></div>
+    <div id="setup-banner"><span><span class="warn-ico"><i data-icon="crown"></i></span> <b>Dernière étape :</b> connecte ton compte Google pour qu'Atlas te reconnaisse comme son créateur et accède à Gmail, Agenda et Drive.</span><a class="gbtn" id="setup-google" href="/oauth/google/start"><svg viewBox="0 0 48 48"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3 0 5.8 1.1 7.9 3l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3 0 5.8 1.1 7.9 3l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg> Connecter</a></div>
 
     <div id="hero">
       <div id="core-wrap">
@@ -289,10 +298,10 @@
       <form id="form">
         <textarea id="input" rows="1" placeholder="Écris à Atlas…" autocomplete="off"></textarea>
         <div class="tools">
-          <button type="button" class="round" id="attach" title="Joindre une image ou un fichier">＋</button>
+          <button type="button" class="round" id="attach" title="Joindre une image ou un fichier"><i data-icon="plus"></i></button>
           <span class="spacer"></span>
-          <button type="button" class="round" id="mic" title="Parler">🎙</button>
-          <button class="round" id="send" title="Envoyer (Entrée)">↑</button>
+          <button type="button" class="round" id="mic" title="Parler"><i data-icon="mic"></i></button>
+          <button class="round" id="send" title="Envoyer (Entrée)"><i data-icon="send"></i></button>
         </div>
       </form>
       <div class="disclaimer">Atlas peut faire des erreurs. Vérifie les informations importantes.</div>
@@ -307,6 +316,10 @@
 
 <script>
 const $ = (id) => document.getElementById(id);
+// Icônes au trait (style Lucide, licence ISC), comme sur Claude / ChatGPT
+const ICONS = {"menu": "<path d=\"M4 6h16\"/><path d=\"M4 12h16\"/><path d=\"M4 18h16\"/>", "edit": "<path d=\"M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7\"/><path d=\"M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.84a.5.5 0 0 1-.62-.62l.84-2.873a2 2 0 0 1 .506-.852z\"/>", "panel": "<rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\"/><path d=\"M9 3v18\"/>", "plus": "<path d=\"M5 12h14\"/><path d=\"M12 5v14\"/>", "mic": "<path d=\"M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z\"/><path d=\"M19 10v2a7 7 0 0 1-14 0v-2\"/><path d=\"M12 19v3\"/>", "send": "<path d=\"m5 12 7-7 7 7\"/><path d=\"M12 19V5\"/>", "stop": "<rect x=\"6\" y=\"6\" width=\"12\" height=\"12\" rx=\"2\"/>", "volume": "<path d=\"M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z\"/><path d=\"M16 9a5 5 0 0 1 0 6\"/><path d=\"M19.364 18.364a9 9 0 0 0 0-12.728\"/>", "mute": "<path d=\"M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z\"/><path d=\"M22 9l-6 6\"/><path d=\"M16 9l6 6\"/>", "wave": "<path d=\"M2 10v3\"/><path d=\"M6 6v11\"/><path d=\"M10 3v18\"/><path d=\"M14 8v7\"/><path d=\"M18 5v13\"/><path d=\"M22 10v3\"/>", "copy": "<rect width=\"14\" height=\"14\" x=\"8\" y=\"8\" rx=\"2\"/><path d=\"M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2\"/>", "check": "<path d=\"M20 6 9 17l-5-5\"/>", "trash": "<path d=\"M3 6h18\"/><path d=\"M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6\"/><path d=\"M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2\"/>", "file": "<path d=\"M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z\"/><path d=\"M14 2v4a2 2 0 0 0 2 2h4\"/>", "download": "<path d=\"M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4\"/><path d=\"M7 10l5 5 5-5\"/><path d=\"M12 15V3\"/>", "user": "<circle cx=\"12\" cy=\"8\" r=\"5\"/><path d=\"M20 21a8 8 0 0 0-16 0\"/>", "settings": "<path d=\"M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z\"/><circle cx=\"12\" cy=\"12\" r=\"3\"/>", "crown": "<path d=\"M11.562 3.266a.5.5 0 0 1 .876 0L15.39 8.87a1 1 0 0 0 1.516.294L21.183 5.5a.5.5 0 0 1 .798.519l-2.834 10.246a1 1 0 0 1-.956.734H5.81a1 1 0 0 1-.957-.734L2.02 6.02a.5.5 0 0 1 .798-.519l4.276 3.664a1 1 0 0 0 1.516-.294z\"/><path d=\"M5 21h14\"/>", "refresh": "<path d=\"M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8\"/><path d=\"M21 3v5h-5\"/><path d=\"M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16\"/><path d=\"M8 16H3v5\"/>", "power": "<path d=\"M12 2v10\"/><path d=\"M18.4 6.6a9 9 0 1 1-12.77.04\"/>", "phone": "<rect width=\"14\" height=\"20\" x=\"5\" y=\"2\" rx=\"2\"/><path d=\"M12 18h.01\"/>", "key": "<path d=\"m15.5 7.5 2.3 2.3a1 1 0 0 0 1.4 0l2.1-2.1a1 1 0 0 0 0-1.4L19 4\"/><path d=\"m21 2-9.6 9.6\"/><circle cx=\"7.5\" cy=\"15.5\" r=\"5.5\"/>", "ok": "<circle cx=\"12\" cy=\"12\" r=\"10\"/><path d=\"m9 12 2 2 4-4\"/>", "alert": "<path d=\"m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3\"/><path d=\"M12 9v4\"/><path d=\"M12 17h.01\"/>", "bell": "<path d=\"M10.268 21a2 2 0 0 0 3.464 0\"/><path d=\"M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326\"/>", "close": "<path d=\"M18 6 6 18\"/><path d=\"m6 6 12 12\"/>", "monitor": "<rect width=\"20\" height=\"14\" x=\"2\" y=\"3\" rx=\"2\"/><path d=\"M8 21h8\"/><path d=\"M12 17v4\"/>", "logout": "<path d=\"M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4\"/><path d=\"m16 17 5-5-5-5\"/><path d=\"M21 12H9\"/>", "unlink": "<path d=\"m18.84 12.25 1.72-1.71h-.02a5.004 5.004 0 0 0-.12-7.07 5.006 5.006 0 0 0-6.95 0l-1.72 1.71\"/><path d=\"m5.17 11.75-1.71 1.71a5.004 5.004 0 0 0 .12 7.07 5.006 5.006 0 0 0 6.95 0l1.71-1.71\"/><path d=\"M8 2v3\"/><path d=\"M2 8h3\"/><path d=\"M16 22v-3\"/><path d=\"M22 16h-3\"/>", "tool": "<path d=\"M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z\"/>", "image": "<rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\"/><circle cx=\"9\" cy=\"9\" r=\"2\"/><path d=\"m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21\"/>", "camera": "<path d=\"M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z\"/><circle cx=\"12\" cy=\"13\" r=\"3\"/>", "chevron": "<path d=\"m15 18-6-6 6-6\"/>"};
+const ic = (name) => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name] || ""}</svg>`;
+document.querySelectorAll("i[data-icon]").forEach(e => e.outerHTML = ic(e.dataset.icon));
 const log = $("log"), core = $("core"), stateEl = $("state");
 
 // ---------- Connexion ----------
@@ -362,52 +375,53 @@ async function refreshMe() {
   ME = await api("/api/whoami");
   const btn = $("me-btn"), own = ME.owner;
   btn.classList.toggle("admin", ME.role === "admin");
-  if (own) btn.innerHTML = (own.picture ? `<img src="${esc(own.picture)}" referrerpolicy="no-referrer" alt="">` : `<span class="av">👑</span>`) + `<span class="label">${esc(own.given_name || own.name)} 👑</span>`;
-  else if (ME.role === "admin") btn.innerHTML = `<span class="av">⚙</span><span class="label">Installation</span>`;
-  else btn.innerHTML = `<span class="av">👤</span><span class="label">Invité</span>`;
+  if (own) btn.innerHTML = (own.picture ? `<img src="${esc(own.picture)}" referrerpolicy="no-referrer" alt="">` : `<span class="av">${ic("crown")}</span>`) + `<span class="label">${esc(own.given_name || own.name)}</span>`;
+  else if (ME.role === "admin") btn.innerHTML = `<span class="av">${ic("settings")}</span><span class="label">Installation</span>`;
+  else btn.innerHTML = `<span class="av">${ic("user")}</span><span class="label">Invité</span>`;
   $("setup-banner").classList.toggle("show", ME.role === "admin" && (ME.setup || !ME.google.connected));
   $("setup-google").style.display = ME.is_local ? "" : "none";
   if (!ME.is_local && $("setup-banner").classList.contains("show"))
-    $("setup-banner").querySelector("span").innerHTML = "👑 <b>Dernière étape :</b> connecte ton compte Google <b>depuis le PC</b> (menu de ton profil, en bas à gauche) pour qu'Atlas te reconnaisse comme son créateur.";
+    $("setup-banner").querySelector("span").innerHTML = `<span class="warn-ico">${ic("crown")}</span>` + " <b>Dernière étape :</b> connecte ton compte Google <b>depuis le PC</b> (menu de ton profil, en bas à gauche) pour qu'Atlas te reconnaisse comme son créateur.";
   $("engine").style.display = ME.role === "admin" ? "" : "none";
   const first = own ? (own.given_name || (own.name || "").split(" ")[0]) : "";
   $("greet").innerHTML = first ? `Bonjour <span class="who">${esc(first)}</span>, que puis-je faire pour toi ?` : "Que puis-je faire pour toi ?";
 }
 
-function menuItem(label, fn, disabled = false) {
-  const b = document.createElement("button"); b.textContent = label; b.disabled = disabled;
+function menuItem(label, fn, disabled = false, icon = "") {
+  const m = /^@(\w+)@/.exec(label); if (m) { icon = m[1]; label = label.slice(m[0].length); }
+  const b = document.createElement("button"); b.innerHTML = (icon ? ic(icon) : "") + `<span>${esc(label)}</span>`; b.disabled = disabled;
   b.onclick = (e) => { e.stopPropagation(); fn(); };
   return b;
 }
 function renderMenu() {
   const m = $("me-menu"); m.innerHTML = "";
   const who = document.createElement("div"); who.className = "who";
-  if (ME.owner) who.innerHTML = `<b>${esc(ME.owner.name || ME.owner.given_name)}</b>${esc(ME.owner.email)}<br><span class="crown">👑 Créateur et administrateur d'Atlas</span>`;
+  if (ME.owner) who.innerHTML = `<b>${esc(ME.owner.name || ME.owner.given_name)}</b>${esc(ME.owner.email)}<br><span class="crown">${ic("crown")} Créateur et administrateur d'Atlas</span>`;
   else if (ME.role === "admin") who.innerHTML = `<b>Mode installation</b>Aucun créateur enregistré : connecte ton compte Google sur le PC.`;
   else who.innerHTML = `<b>Invité</b>${ME.creator ? "Atlas appartient à " + esc(ME.creator) + "." : ""} Tu peux discuter et créer des images ou documents.`;
   m.appendChild(who);
   if (ME.role === "admin") {
     if (ME.google.connected && ME.owner) {
-      m.appendChild(menuItem("🟢 Google connecté (Gmail, Agenda, Drive)", () => {}, true));
-      m.appendChild(menuItem("Déconnecter Google", async () => {
+      m.appendChild(menuItem("@ok@Google connecté (Gmail, Agenda, Drive)", () => {}, true));
+      m.appendChild(menuItem("@unlink@Déconnecter Google", async () => {
         if (!confirm("Atlas n'aura plus accès à Gmail, Agenda et Drive. Continuer ?")) return;
         await api("/api/google/disconnect", {}); await refreshMe(); renderMenu();
       }));
     } else if (ME.is_local) {
-      m.appendChild(menuItem("🔑 Connecter mon compte Google", () => location.href = "/oauth/google/start"));
+      m.appendChild(menuItem("@key@Connecter mon compte Google", () => location.href = "/oauth/google/start"));
     } else {
-      m.appendChild(menuItem("🔑 Connecter Google : à faire depuis le PC", () => {}, true));
+      m.appendChild(menuItem("@key@Connecter Google : à faire depuis le PC", () => {}, true));
     }
-    m.appendChild(menuItem("📱 Lier un appareil (téléphone, tablette…)", showPin));
-    m.appendChild(menuItem("Déconnecter mes autres appareils", async () => {
+    m.appendChild(menuItem("@phone@Lier un appareil (téléphone, tablette…)", showPin));
+    m.appendChild(menuItem("@unlink@Déconnecter mes autres appareils", async () => {
       if (!confirm("Tous les autres appareils (et les invités) devront se reconnecter. Continuer ?")) return;
       await api("/api/logout-others", {}); alert("C'est fait.");
     }));
   } else {
-    m.appendChild(menuItem("👑 Je suis le créateur", async () => { await api("/api/logout", {}); setSession(""); showLogin(); m.classList.remove("open"); }));
+    m.appendChild(menuItem("@crown@Je suis le créateur", async () => { await api("/api/logout", {}); setSession(""); showLogin(); m.classList.remove("open"); }));
   }
   if (ME.role === "admin") {
-    m.appendChild(menuItem("🔄 Rechercher une mise à jour", async () => {
+    m.appendChild(menuItem("@refresh@Rechercher une mise à jour", async () => {
       try {
         const v = await api("/api/version");
         const r = await api("/api/update", {});
@@ -417,14 +431,14 @@ function renderMenu() {
     }));
   }
   if (ME.role === "admin" && ME.is_local) {
-    m.appendChild(menuItem("⏻ Éteindre Atlas", async () => {
+    m.appendChild(menuItem("@power@Éteindre Atlas", async () => {
       if (!confirm("Éteindre Atlas ? Les rappels et le téléphone ne pourront plus joindre le PC.")) return;
       try { await api("/api/shutdown", {}); } catch {}
       document.body.innerHTML = '<div style="display:flex;height:100vh;align-items:center;justify-content:center;flex-direction:column;gap:12px;color:#7dd3fc;font-family:Segoe UI"><img src="/assets/logo_emblem.png" style="width:90px;background:#fff;border-radius:50%;padding:8px"><h2>Atlas est éteint</h2><p style="color:#7b8ba1">Pour le relancer : icône « Atlas AI » sur le bureau.</p></div>';
       setTimeout(() => window.close(), 1500);
     }));
   }
-  m.appendChild(menuItem("Se déconnecter", async () => {
+  m.appendChild(menuItem("@logout@Se déconnecter", async () => {
     try { await api("/api/logout", {}); } catch {}
     setSession(""); location.reload();
   }));
@@ -512,7 +526,7 @@ function markdown(src) {
 log.addEventListener("click", (e) => {
   if (e.target.classList.contains("copy")) {
     navigator.clipboard?.writeText(e.target.parentElement.querySelector("code").innerText);
-    e.target.textContent = "Copié ✓"; setTimeout(() => e.target.textContent = "Copier", 1500);
+    e.target.textContent = "Copié"; setTimeout(() => e.target.textContent = "Copier", 1500);
   }
   if (e.target.tagName === "IMG" && e.target.dataset.full) openViewer(e.target.dataset.full);
 });
@@ -540,7 +554,7 @@ function addMessage(who, text, extra = {}) {
     const th = document.createElement("div"); th.className = "thumbs";
     for (const a of extra.attachments) {
       if (a.kind === "image") th.insertAdjacentHTML("beforeend", `<img src="${withCode(a.url)}" data-full="${withCode(a.url)}" alt="">`);
-      else th.insertAdjacentHTML("beforeend", `<a class="file-chip" href="${withCode(a.url)}" target="_blank">📄 ${esc(a.name)}</a>`);
+      else th.insertAdjacentHTML("beforeend", `<a class="file-chip" href="${withCode(a.url)}" target="_blank">${ic("file")} ${esc(a.name)}</a>`);
     }
     row.appendChild(th);
   }
@@ -549,7 +563,7 @@ function addMessage(who, text, extra = {}) {
   if (who === "atlas") { b.classList.add("md"); b.innerHTML = markdown(text); }
   else b.textContent = text;
   if (extra.actions?.length) {
-    b.insertAdjacentHTML("beforeend", `<div class="meta">⚙ ${extra.actions.map(a => `<code title="${esc(a)}">${esc(a.length > 70 ? a.slice(0, 67) + "…" : a)}</code>`).join(" · ")}</div>`);
+    b.insertAdjacentHTML("beforeend", `<div class="meta">${ic("tool")} ${extra.actions.map(a => `<code title="${esc(a)}">${esc(a.length > 70 ? a.slice(0, 67) + "…" : a)}</code>`).join(" · ")}</div>`);
   }
   if (extra.notice) b.insertAdjacentHTML("beforeend", `<div class="meta">ℹ ${esc(extra.notice)}</div>`);
   if (extra.confirm) b.appendChild(confirmBox(extra.confirm));
@@ -557,9 +571,9 @@ function addMessage(who, text, extra = {}) {
   if (extra.files?.length) row.appendChild(outputs(extra.files));
   if (who === "atlas" && text) {
     const bar = document.createElement("div"); bar.className = "actions";
-    const cp = document.createElement("button"); cp.textContent = "⧉ Copier"; cp.title = "Copier la réponse";
-    cp.onclick = () => { navigator.clipboard?.writeText(text); cp.textContent = "✓ Copié"; setTimeout(() => cp.textContent = "⧉ Copier", 1500); };
-    const sp = document.createElement("button"); sp.textContent = "🔊 Lire"; sp.title = "Lire à voix haute";
+    const cp = document.createElement("button"); cp.innerHTML = ic("copy") + "Copier"; cp.title = "Copier la réponse";
+    cp.onclick = () => { navigator.clipboard?.writeText(text); cp.innerHTML = ic("check") + "Copié"; setTimeout(() => cp.innerHTML = ic("copy") + "Copier", 1500); };
+    const sp = document.createElement("button"); sp.innerHTML = ic("volume") + "Lire"; sp.title = "Lire à voix haute";
     sp.onclick = () => speak(text);
     bar.append(cp, sp); row.appendChild(bar);
   }
@@ -576,10 +590,9 @@ function outputs(files) {
     const url = withCode(f.url);
     if (f.kind === "image") {
       box.insertAdjacentHTML("beforeend", `<img src="${url}" data-full="${url}" alt="${esc(f.name)}">`);
-      chips.insertAdjacentHTML("beforeend", `<a class="file-chip" href="${withCode(f.url + "?download=1")}">⬇ ${esc(f.name)}</a>`);
+      chips.insertAdjacentHTML("beforeend", `<a class="file-chip" href="${withCode(f.url + "?download=1")}">${ic("download")} ${esc(f.name)}</a>`);
     } else {
-      const icon = /\.xlsx$/.test(f.name) ? "📊" : /\.pdf$/.test(f.name) ? "📕" : /\.docx$/.test(f.name) ? "📘" : "📄";
-      chips.insertAdjacentHTML("beforeend", `<a class="file-chip" href="${withCode(f.url + "?download=1")}">${icon} ${esc(f.name)}</a>`);
+      chips.insertAdjacentHTML("beforeend", `<a class="file-chip" href="${withCode(f.url + "?download=1")}">${ic("file")} ${esc(f.name)}</a>`);
     }
   }
   box.appendChild(chips);
@@ -589,11 +602,11 @@ function outputs(files) {
 function confirmBox(c) {
   const box = document.createElement("div");
   box.className = "confirm-box";
-  box.innerHTML = `⚠ Action sensible demandée :<code>${esc(c.description)}</code>`;
+  box.innerHTML = `<span class="warn-ico">${ic("alert")}</span> Action sensible demandée :<code>${esc(c.description)}</code>`;
   const yes = document.createElement("button"); yes.className = "yes"; yes.textContent = "Autoriser";
   const no = document.createElement("button"); no.className = "no"; no.textContent = "Refuser";
   const answer = async (approved) => {
-    box.innerHTML = approved ? "✔ Autorisé" : "✖ Refusé";
+    box.innerHTML = approved ? ic("check") + " Autorisé" : ic("close") + " Refusé";
     await handleReply(() => api("/api/confirm", { id: c.id, approved }), lastWasVoice);
   };
   yes.onclick = () => answer(true); no.onclick = () => answer(false);
@@ -614,7 +627,7 @@ function renderPending() {
   const box = $("pending"); box.innerHTML = "";
   pending.forEach((p, i) => {
     const el = document.createElement("div"); el.className = "pend";
-    el.innerHTML = (p.preview ? `<img src="${p.preview}" alt="">` : "📄") + `<span>${esc(p.file.name)}</span><button class="x" title="Retirer">✕</button>`;
+    el.innerHTML = (p.preview ? `<img src="${p.preview}" alt="">` : ic("file")) + `<span>${esc(p.file.name)}</span><button class="x" title="Retirer">${ic("close")}</button>`;
     el.querySelector(".x").onclick = () => { pending.splice(i, 1); renderPending(); };
     box.appendChild(el);
   });
@@ -693,7 +706,7 @@ async function loadConversations() {
     if (g !== group) { group = g; list.insertAdjacentHTML("beforeend", `<div class="conv-group">${g}</div>`); }
     const el = document.createElement("div");
     el.className = "conv" + (c.id === current ? " active" : "");
-    el.innerHTML = `<span>${esc(c.title)}</span><button class="del" title="Supprimer">🗑</button>`;
+    el.innerHTML = `<span>${esc(c.title)}</span><button class="del" title="Supprimer">${ic("trash")}</button>`;
     el.onclick = () => openConversation(c.id);
     el.querySelector(".del").onclick = async (e) => {
       e.stopPropagation();
@@ -756,7 +769,7 @@ function speak(text) {
   u.onend = u.onerror = () => { speaking = false; setState(wakeMode ? "listening" : "", wakeMode ? "J'écoute… dis « Atlas »" : "En ligne"); resumeWake(); };
   speechSynthesis.speak(u);
 }
-function updateVoiceBtn() { $("voice-btn").classList.toggle("on", voiceOn); $("voice-btn").textContent = voiceOn ? "🔊" : "🔇"; }
+function updateVoiceBtn() { $("voice-btn").classList.toggle("on", voiceOn); $("voice-btn").innerHTML = ic(voiceOn ? "volume" : "mute"); }
 $("voice-btn").onclick = () => { voiceOn = !voiceOn; localStorage.setItem("atlas_voice", voiceOn ? "on" : "off"); if (!voiceOn) speechSynthesis.cancel(); updateVoiceBtn(); };
 
 // ---------- Voix : Atlas écoute ----------
@@ -831,7 +844,7 @@ async function pollEvents() {
     const evs = await api(`/api/events?since=${lastEvent}`);
     for (const ev of evs) {
       lastEvent = Math.max(lastEvent, ev.id);
-      addMessage("event", "⏰ Rappel : " + ev.text);
+      addMessage("event", "Rappel : " + ev.text);
       speak("Rappel : " + ev.text);
       if (navigator.vibrate) navigator.vibrate([300, 150, 300]);
     }
@@ -855,7 +868,7 @@ async function start() {
     const welcome = localStorage.getItem("atlas_welcome");
     if (welcome !== null) {
       localStorage.removeItem("atlas_welcome");
-      addMessage("atlas", `Bienvenue ${welcome} ! 👑 Je te reconnais désormais comme mon **créateur et administrateur**. J'ai accès à ton Gmail, ton Agenda et ton Drive : demande-moi par exemple « Qu'est-ce que j'ai de prévu demain ? » ou « Résume mes e-mails non lus ».`);
+      addMessage("atlas", `Bienvenue ${welcome} ! Je te reconnais désormais comme mon **créateur et administrateur**. J'ai accès à ton Gmail, ton Agenda et ton Drive : demande-moi par exemple « Qu'est-ce que j'ai de prévu demain ? » ou « Résume mes e-mails non lus ».`);
     }
     loadConversations();
     if (!lastEvent) { // on ignore les rappels déjà passés avant l'ouverture de la page

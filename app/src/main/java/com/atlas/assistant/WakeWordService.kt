@@ -269,7 +269,7 @@ class WakeWordService : Service(), AtlasSession.MicGate {
         prefs.voiceRef = sims.average().toFloat()
         prefs.voiceMatch = true
         enrollRequested = false
-        enrollListener?.invoke(n, "C'est enregistré ✓ Atlas ne réagira plus qu'à ta voix.")
+        enrollListener?.invoke(n, "C'est enregistré. Atlas ne réagira plus qu'à ta voix.")
     }
 
     private fun cosine(a: DoubleArray, b: DoubleArray): Double {

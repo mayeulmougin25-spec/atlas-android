@@ -56,7 +56,7 @@ class MainActivity : Activity() {
     private lateinit var scroll: ScrollView
     private lateinit var stateView: TextView
     private lateinit var input: EditText
-    private lateinit var mic: Button
+    private lateinit var mic: android.widget.ImageButton
     private lateinit var pendingBar: LinearLayout
     private lateinit var pendingScroll: android.widget.HorizontalScrollView
     private lateinit var drawer: LinearLayout
@@ -146,7 +146,7 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(6), dp(8), dp(6), dp(6))
         }
-        header.addView(iconButton("☰", 22f) { openDrawer(true) })
+        header.addView(iconButton(R.drawable.ic_menu, "Conversations") { openDrawer(true) })
         val title = TextView(this).apply {
             text = SpannableString("ATLAS AI").apply {
                 setSpan(ForegroundColorSpan(RED), 6, 8, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
@@ -164,7 +164,7 @@ class MainActivity : Activity() {
             addView(title); addView(stateView)
         }
         header.addView(titles, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-        header.addView(iconButton("✎", 20f) { newConversation() })
+        header.addView(iconButton(R.drawable.ic_edit, "Nouvelle conversation") { newConversation() })
         root.addView(header)
 
         // Conversation
@@ -204,21 +204,20 @@ class MainActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        tools.addView(iconButton("＋", 22f) { chooseAttachment() })
+        tools.addView(iconButton(R.drawable.ic_plus, "Joindre une photo ou un fichier") { chooseAttachment() })
         tools.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
-        mic = Button(this).apply {
-            text = "🎙"; textSize = 18f; setTextColor(TEXT); background = null
-            setPadding(0, 0, 0, 0)
+        mic = iconButton(R.drawable.ic_mic, "Parler") {}.apply {
             setOnClickListener {
                 if (AtlasSession.state == State.LISTENING || AtlasSession.state == State.SPEAKING) AtlasSession.stopAll()
                 else if (hasMic()) AtlasSession.startListening() else askMic()
             }
         }
         tools.addView(mic, LinearLayout.LayoutParams(dp(42), dp(42)).apply { setMargins(0, 0, dp(6), 0) })
-        val send = Button(this).apply {
-            text = "↑"; textSize = 20f; setTextColor(BG); typeface = Typeface.DEFAULT_BOLD
+        val send = android.widget.ImageButton(this).apply {
+            setImageResource(R.drawable.ic_send); imageTintList = android.content.res.ColorStateList.valueOf(BG)
+            contentDescription = "Envoyer"
             background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(CYAN) }
-            setPadding(0, 0, 0, 0)
+            setPadding(dp(9), dp(9), dp(9), dp(9)); scaleType = ImageView.ScaleType.FIT_CENTER
             setOnClickListener { submit() }
         }
         tools.addView(send, LinearLayout.LayoutParams(dp(40), dp(40)))
@@ -244,9 +243,12 @@ class MainActivity : Activity() {
         setContentView(frame)
     }
 
-    private fun iconButton(label: String, size: Float, onClick: () -> Unit) = Button(this).apply {
-        text = label; textSize = size; setTextColor(TEXT); background = null
-        setPadding(0, 0, 0, 0)
+    /** Bouton rond avec une icône au trait (res/drawable/ic_*.xml). */
+    private fun iconButton(icon: Int, description: String, onClick: () -> Unit) = android.widget.ImageButton(this).apply {
+        setImageResource(icon); contentDescription = description
+        imageTintList = android.content.res.ColorStateList.valueOf(TEXT)
+        background = null; scaleType = ImageView.ScaleType.FIT_CENTER
+        setPadding(dp(11), dp(11), dp(11), dp(11))
         layoutParams = LinearLayout.LayoutParams(dp(46), dp(46))
         setOnClickListener { onClick() }
     }
@@ -282,25 +284,26 @@ class MainActivity : Activity() {
         }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         drawer.addView(top)
 
-        drawer.addView(drawerItem("＋", "Nouvelle conversation", highlight = true) { newConversation() })
+        drawer.addView(drawerItem(R.drawable.ic_plus, "Nouvelle conversation", highlight = true) { newConversation() })
 
         drawerList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(8), 0, dp(8), dp(8)) }
         drawer.addView(ScrollView(this).apply { addView(drawerList) }, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
 
         drawer.addView(View(this).apply { setBackgroundColor(Color.parseColor("#3838BDF8")) }, LinearLayout.LayoutParams(MATCH_PARENT, dp(1)))
-        drawer.addView(drawerItem("💻", "Atlas sur le PC") { openDrawer(false); showPcPower() })
+        drawer.addView(drawerItem(R.drawable.ic_monitor, "Atlas sur le PC") { openDrawer(false); showPcPower() })
         val name = AtlasSession.prefs.userName.ifBlank { "Mon profil" }
-        drawer.addView(drawerItem("⚙", "$name · Réglages") {
+        drawer.addView(drawerItem(R.drawable.ic_settings, "$name · Réglages") {
             openDrawer(false); startActivity(Intent(this, SettingsActivity::class.java))
         })
     }
 
-    private fun drawerItem(icon: String, label: String, highlight: Boolean = false, onClick: () -> Unit) = LinearLayout(this).apply {
+    private fun drawerItem(icon: Int, label: String, highlight: Boolean = false, onClick: () -> Unit) = LinearLayout(this).apply {
         orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
         setPadding(dp(16), dp(12), dp(16), dp(12))
-        addView(TextView(context).apply {
-            text = icon; textSize = 16f; gravity = Gravity.CENTER
-            setTextColor(if (highlight) CYAN else TEXT)
+        addView(ImageView(context).apply {
+            setImageResource(icon)
+            imageTintList = android.content.res.ColorStateList.valueOf(if (highlight) CYAN else TEXT)
+            setPadding(dp(4), dp(4), dp(4), dp(4))
             if (highlight) background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.parseColor("#2938BDF8")) }
         }, LinearLayout.LayoutParams(dp(28), dp(28)).apply { setMargins(0, 0, dp(14), 0) })
         addView(TextView(context).apply { text = label; setTextColor(TEXT); textSize = 15f; maxLines = 1
@@ -407,7 +410,7 @@ class MainActivity : Activity() {
     private fun chooseAttachment() {
         AlertDialog.Builder(this)
             .setTitle("Envoyer à Atlas")
-            .setItems(arrayOf("📷  Prendre une photo", "🖼  Photos de la galerie", "📄  Fichier (PDF, Word, texte…)")) { _, which ->
+            .setItems(arrayOf("Prendre une photo", "Photos de la galerie", "Fichier (PDF, Word, texte…)")) { _, which ->
                 when (which) {
                     0 -> takePhoto()
                     1 -> pick(if (Build.VERSION.SDK_INT >= 33)
@@ -503,11 +506,12 @@ class MainActivity : Activity() {
                 setImageBitmap(thumb); scaleType = ImageView.ScaleType.CENTER_CROP
             }, LinearLayout.LayoutParams(dp(40), dp(40)))
             else chip.addView(TextView(this).apply {
-                text = "📄 " + p.name.take(22); setTextColor(TEXT); textSize = 13f
+                text = p.name.take(24); setTextColor(TEXT); textSize = 13f
+                setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_file, 0, 0, 0)
+                compoundDrawablePadding = dp(6); compoundDrawableTintList = android.content.res.ColorStateList.valueOf(MUTED)
             })
-            chip.addView(Button(this).apply {
-                text = "✕"; setTextColor(MUTED); textSize = 13f; background = null
-                setOnClickListener { pending.remove(p); showPending() }
+            chip.addView(iconButton(R.drawable.ic_close, "Retirer") { pending.remove(p); showPending() }.apply {
+                imageTintList = android.content.res.ColorStateList.valueOf(MUTED); setPadding(dp(10), dp(10), dp(10), dp(10))
             }, LinearLayout.LayoutParams(dp(36), dp(36)))
             pendingBar.addView(chip, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { setMargins(0, 0, dp(8), 0) })
         }
@@ -518,7 +522,8 @@ class MainActivity : Activity() {
         stateView.text = if (s == State.LISTENING && AtlasSession.partialText.isNotBlank())
             "« ${AtlasSession.partialText} »" else s.label
         mic.background = if (s == State.LISTENING) GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(OK) } else null
-        mic.text = if (s == State.LISTENING || s == State.SPEAKING) "■" else "🎙"
+        mic.setImageResource(if (s == State.LISTENING || s == State.SPEAKING) R.drawable.ic_stop else R.drawable.ic_mic)
+        mic.imageTintList = android.content.res.ColorStateList.valueOf(if (s == State.LISTENING) BG else TEXT)
 
         // On ne reconstruit la conversation que si elle a changé (pas à chaque mot entendu)
         val key = AtlasSession.currentId + "|" + AtlasSession.entries.size + "|" +
@@ -540,7 +545,7 @@ class MainActivity : Activity() {
             for (img in e.images) imageView(img)?.let { log.addView(it) }
             if (e.actions.isNotEmpty()) {
                 log.addView(TextView(this).apply {
-                    text = "⚙ " + e.actions.joinToString(" · ")
+                    text = e.actions.joinToString(" · ")
                     setTextColor(MUTED); textSize = 11f; setPadding(dp(40), dp(2), 0, dp(6))
                 })
             }
@@ -569,7 +574,7 @@ class MainActivity : Activity() {
 
     private fun imageView(where: String): View? {
         val bmp = thumbnail(where) ?: return TextView(this).apply {
-            text = "🖼 Image supprimée de la Galerie"; setTextColor(MUTED); textSize = 12f
+            text = "Image supprimée de la Galerie"; setTextColor(MUTED); textSize = 12f
             setPadding(dp(14), dp(4), dp(14), dp(4))
         }
         val width = (resources.displayMetrics.widthPixels * 0.78).toInt()
@@ -606,7 +611,7 @@ class MainActivity : Activity() {
             val st = tools.pcState()
             runOnUiThread {
                 if (isFinishing) return@runOnUiThread
-                val b = AlertDialog.Builder(this).setTitle("💻  Atlas sur le PC").setMessage(st.description)
+                val b = AlertDialog.Builder(this).setTitle("Atlas sur le PC").setMessage(st.description)
                 when (st) {
                     PhoneTools.PcState.OFF -> b.setPositiveButton("Allumer Atlas") { _, _ -> pcAction("Démarrage d'Atlas sur le PC… (≈ 20 s)") { tools.startPcAtlas() } }
                     PhoneTools.PcState.ON -> b.setPositiveButton("Éteindre Atlas") { _, _ -> pcAction("Extinction…") { tools.stopPcAtlas() } }
@@ -647,7 +652,7 @@ class MainActivity : Activity() {
             setPadding(dp(8), dp(20), dp(8), dp(6))
         })
         addView(TextView(context).apply {
-            text = "Écris, appuie sur 🎙 ou dis « Atlas »."
+            text = "Écris, appuie sur le micro ou dis « Atlas »."
             setTextColor(MUTED); textSize = 13f; gravity = Gravity.CENTER
         })
         layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT)
