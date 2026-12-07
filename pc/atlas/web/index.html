@@ -30,43 +30,68 @@
   }
   button { font: inherit; }
 
-  /* --- En-tête --- */
-  header { display: flex; align-items: center; gap: 12px; padding: 10px 16px; border-bottom: 1px solid var(--line); position: relative; z-index: 3; }
-  header h1 { margin: 0; font-size: 18px; letter-spacing: .35em; font-weight: 700; color: var(--cyan-soft); display: flex; align-items: center; gap: 12px; }
-  header h1 .ai { color: var(--red); margin-left: -.1em; }
-  .emblem-badge { width: 38px; height: 38px; border-radius: 50%; background: #fff; display: grid; place-items: center; box-shadow: 0 0 14px rgba(56,189,248,.35); flex-shrink: 0; }
-  .emblem-badge img { width: 84%; height: 84%; object-fit: contain; }
-  .badge { font-size: 12px; color: var(--muted); border: 1px solid var(--line); border-radius: 99px; padding: 2px 10px; white-space: nowrap; }
-  header .spacer { flex: 1; }
-  select, .icon-btn { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 6px 10px; font-size: 13px; cursor: pointer; }
-  .icon-btn.on { border-color: var(--cyan); color: var(--cyan); box-shadow: 0 0 12px rgba(56,189,248,.35); }
-
-  /* --- Mise en page : historique + conversation --- */
+  /* --- Mise en page façon Claude / ChatGPT : panneau à gauche, conversation au centre --- */
   #layout { flex: 1; display: flex; min-height: 0; position: relative; z-index: 1; }
-  #sidebar { width: 270px; border-right: 1px solid var(--line); background: rgba(5,8,15,.85); display: flex; flex-direction: column; flex-shrink: 0; }
+  #sidebar { width: 264px; border-right: 1px solid var(--line); background: rgba(5,8,15,.92); display: flex; flex-direction: column; flex-shrink: 0; }
   #sidebar.hidden { display: none; }
-  #new-conv { margin: 12px; padding: 10px; border-radius: 10px; border: 1px solid var(--cyan); background: rgba(56,189,248,.1); color: var(--cyan); cursor: pointer; }
+  .side-top { display: flex; align-items: center; gap: 8px; padding: 12px 10px 6px 14px; }
+  .brand { display: flex; align-items: center; gap: 10px; margin: 0; font-size: 15px; letter-spacing: .3em; font-weight: 700; color: var(--cyan-soft); flex: 1; white-space: nowrap; }
+  .brand .ai { color: var(--red); margin-left: -.1em; }
+  .emblem-badge { width: 32px; height: 32px; border-radius: 50%; background: #fff; display: grid; place-items: center; box-shadow: 0 0 12px rgba(56,189,248,.35); flex-shrink: 0; }
+  .emblem-badge img { width: 84%; height: 84%; object-fit: contain; }
+  .ghost { background: none; border: none; color: var(--muted); border-radius: 8px; padding: 6px 8px; cursor: pointer; font-size: 16px; line-height: 1; }
+  .ghost:hover { background: rgba(56,189,248,.1); color: var(--text); }
+  .ghost.on { color: var(--cyan); }
+  #new-conv { display: flex; align-items: center; gap: 10px; margin: 6px 8px 8px; padding: 9px 10px; border-radius: 10px; border: none; background: none; color: var(--text); cursor: pointer; text-align: left; font-size: 14px; }
+  #new-conv:hover { background: rgba(56,189,248,.1); }
+  #new-conv .plus { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: rgba(56,189,248,.16); color: var(--cyan); font-size: 15px; }
   #conv-list { flex: 1; overflow-y: auto; padding: 0 8px 12px; }
-  .conv { display: flex; align-items: center; gap: 6px; padding: 8px 10px; border-radius: 8px; cursor: pointer; color: var(--muted); font-size: 13.5px; }
+  .conv { display: flex; align-items: center; gap: 6px; padding: 7px 10px; border-radius: 8px; cursor: pointer; color: #c3d2e4; font-size: 13.5px; }
   .conv:hover { background: rgba(56,189,248,.08); color: var(--text); }
   .conv.active { background: rgba(56,189,248,.16); color: var(--text); }
   .conv span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .conv .del { visibility: hidden; border: none; background: none; color: var(--muted); cursor: pointer; padding: 0 4px; }
   .conv:hover .del { visibility: visible; }
-  .conv-group { font-size: 11px; text-transform: uppercase; letter-spacing: .12em; color: var(--muted); padding: 12px 10px 4px; opacity: .7; }
-  #main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+  .conv-group { font-size: 11.5px; color: var(--muted); padding: 14px 10px 4px; }
+  .side-bottom { border-top: 1px solid var(--line); padding: 8px; }
+  #me-btn { display: flex; align-items: center; gap: 10px; width: 100%; background: none; border: none; color: var(--text); border-radius: 10px; padding: 7px 8px; cursor: pointer; font-size: 14px; text-align: left; }
+  #me-btn:hover { background: rgba(56,189,248,.1); }
+  #me-btn img, #me-btn .av { width: 30px; height: 30px; border-radius: 50%; object-fit: cover; background: #1e293b; display: grid; place-items: center; font-size: 15px; flex-shrink: 0; }
+  #me-btn .label { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #me-btn.admin img, #me-btn.admin .av { box-shadow: 0 0 0 2px rgba(251,191,36,.6); }
 
-  /* --- Le noyau animé --- */
-  #core-wrap { display: flex; flex-direction: column; align-items: center; padding: 16px 0 2px; transition: all .3s; }
-  #core { width: 170px; height: 170px; position: relative; cursor: pointer; transition: all .3s; }
-  #core-wrap.compact { flex-direction: row; justify-content: center; gap: 12px; padding: 8px 0 0; }
-  #core-wrap.compact #core { width: 54px; height: 54px; }
-  #core-wrap.compact #state { margin-top: 0; }
+  #main { flex: 1; display: flex; flex-direction: column; min-width: 0; position: relative; }
+  header { display: flex; align-items: center; gap: 6px; padding: 8px 12px; min-height: 54px; }
+  header .spacer { flex: 1; }
+  .hdr-brand { display: none; align-items: center; gap: 8px; }
+  #sidebar.hidden ~ #main .hdr-brand { display: flex; }
+  #sidebar:not(.hidden) ~ #main #menu-btn, #sidebar:not(.hidden) ~ #main #hdr-new { display: none; }
+  .model { display: flex; align-items: center; gap: 8px; }
+  select { background: none; color: var(--text); border: 1px solid transparent; border-radius: 10px; padding: 6px 8px; font: 600 15px "Segoe UI", system-ui, sans-serif; cursor: pointer; }
+  select:hover { background: rgba(56,189,248,.08); border-color: var(--line); }
+  select option { background: var(--panel-solid); }
+  .badge { font-size: 12px; color: var(--muted); white-space: nowrap; }
+  #hdr-core { display: flex; align-items: center; }
+
+  /* --- Le noyau animé (grand sur l'accueil, petit dans l'en-tête pendant une conversation) --- */
+  #hero { display: none; flex-direction: column; align-items: center; margin-top: auto; padding: 0 16px 22px; text-align: center; }
+  #main.empty #hero { display: flex; }
+  #main.empty #log { display: none; }
+  #main.empty #composer { margin-bottom: auto; }
+  #greet { margin: 14px 0 0; font-size: 27px; font-weight: 600; color: var(--text); }
+  #greet .who { color: var(--cyan-soft); }
+  #core-wrap { display: flex; flex-direction: column; align-items: center; }
+  #core { width: 150px; height: 150px; position: relative; cursor: pointer; transition: all .3s; }
+  #core-wrap.compact { flex-direction: row; gap: 10px; }
+  #core-wrap.compact #core { width: 34px; height: 34px; }
+  #core-wrap.compact #state { margin-top: 0; letter-spacing: .2em; font-size: 11px; }
   #core .ring { position: absolute; inset: 0; border-radius: 50%; border: 3px solid var(--cyan); }
   #core .r1 { border-style: dashed; animation: spin 18s linear infinite; opacity: .8; }
   #core .r2 { inset: 15%; border-width: 2px; border-color: var(--cyan-soft); opacity: .5; animation: spin 9s linear infinite reverse; border-top-color: transparent; }
   #core .r3 { inset: 18%; border: none; background: #fff url(/assets/logo_emblem.png) center / 82% no-repeat; box-shadow: 0 0 22px 4px rgba(56,189,248,.55); animation: breathe 3.5s ease-in-out infinite; }
-  #core-wrap.compact .ring { border-width: 2px; }
+  #core-wrap.compact .ring { border-width: 1.5px; }
+  #core-wrap.compact .r2 { display: none; }
+  #core-wrap.compact .r3 { inset: 12%; box-shadow: 0 0 10px 2px rgba(56,189,248,.5); }
   #core.listening .r3 { box-shadow: 0 0 28px 8px rgba(52,211,153,.75); animation-duration: .9s; }
   #core.thinking .r3 { box-shadow: 0 0 26px 6px rgba(225,29,42,.6); }
   #core.thinking .r1 { animation-duration: 2s; }
@@ -76,16 +101,21 @@
   @keyframes breathe { 50% { transform: scale(.9); } }
   #state { margin-top: 10px; font-size: 12px; letter-spacing: .3em; text-transform: uppercase; color: var(--muted); min-height: 18px; }
 
-  /* --- Conversation --- */
-  #log { flex: 1; overflow-y: auto; padding: 8px 16px 18px; scroll-behavior: smooth; }
-  .msg { max-width: 820px; margin: 12px auto; display: flex; flex-direction: column; }
-  .msg .bubble { padding: 10px 15px; border-radius: 14px; word-wrap: break-word; max-width: 92%; }
+  /* --- Conversation : colonne centrée, Atlas sans bulle, toi en bulle à droite --- */
+  #log { flex: 1; overflow-y: auto; padding: 10px 16px 24px; scroll-behavior: smooth; }
+  .msg { max-width: 760px; margin: 18px auto; display: flex; flex-direction: column; position: relative; }
+  .msg .bubble { word-wrap: break-word; }
   .msg.user { align-items: flex-end; }
-  .msg.user .bubble { background: rgba(56,189,248,.16); border: 1px solid rgba(56,189,248,.35); white-space: pre-wrap; }
-  .msg.atlas { align-items: flex-start; }
-  .msg.atlas .bubble { background: var(--panel); border: 1px solid var(--line); backdrop-filter: blur(6px); }
-  .msg.atlas.error .bubble { border-color: var(--danger); }
-  .msg.event .bubble { background: rgba(251,191,36,.12); border: 1px solid var(--warn); }
+  .msg.user .bubble { background: rgba(56,189,248,.16); border: 1px solid rgba(56,189,248,.28); border-radius: 20px; padding: 9px 16px; max-width: 75%; white-space: pre-wrap; }
+  .msg.atlas { align-items: flex-start; padding-left: 44px; }
+  .msg.atlas::before { content: ""; position: absolute; left: 0; top: 0; width: 30px; height: 30px; border-radius: 50%; background: #fff url(/assets/logo_emblem.png) center / 82% no-repeat; box-shadow: 0 0 10px rgba(56,189,248,.4); }
+  .msg.atlas .bubble { padding: 3px 0 0; max-width: 100%; width: 100%; }
+  .msg.atlas.error .bubble { border-left: 3px solid var(--danger); padding-left: 12px; }
+  .msg.event .bubble { background: rgba(251,191,36,.12); border: 1px solid var(--warn); border-radius: 14px; padding: 10px 15px; }
+  .actions { display: flex; gap: 2px; margin-top: 6px; opacity: 0; transition: opacity .15s; }
+  .msg:hover .actions, .msg.atlas:last-child .actions { opacity: 1; }
+  .actions button { background: none; border: none; color: var(--muted); cursor: pointer; border-radius: 7px; padding: 4px 7px; font-size: 13px; }
+  .actions button:hover { background: rgba(56,189,248,.1); color: var(--text); }
   .meta { font-size: 11.5px; color: var(--muted); margin-top: 6px; }
   .meta code { color: var(--cyan-soft); font-size: 11px; background: none; padding: 0; }
 
@@ -123,20 +153,25 @@
   .confirm-box button { border-radius: 8px; padding: 6px 16px; border: none; cursor: pointer; margin-right: 8px; }
   .yes { background: var(--ok); color: #04210f; } .no { background: #334155; color: var(--text); }
 
-  /* --- Barre de saisie --- */
-  #composer { padding: 8px 14px calc(12px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: rgba(5,8,15,.88); }
-  #pending { display: flex; flex-wrap: wrap; gap: 8px; max-width: 900px; margin: 0 auto 8px; }
+  /* --- Barre de saisie : une grande boîte arrondie --- */
+  #composer { padding: 4px 16px calc(10px + env(safe-area-inset-bottom)); }
+  #pending { display: flex; flex-wrap: wrap; gap: 8px; max-width: 760px; margin: 0 auto 8px; }
   #pending:empty { display: none; }
   .pend { position: relative; display: flex; align-items: center; gap: 6px; padding: 4px 26px 4px 6px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel-solid); font-size: 12.5px; max-width: 220px; }
   .pend img { width: 40px; height: 40px; object-fit: cover; border-radius: 6px; }
   .pend span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .pend .x { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); border: none; background: none; color: var(--muted); cursor: pointer; }
-  form { display: flex; gap: 8px; align-items: flex-end; max-width: 900px; margin: 0 auto; }
-  #input { flex: 1; min-width: 0; background: var(--panel); border: 1px solid var(--line); color: var(--text); border-radius: 12px; padding: 12px 14px; font: inherit; outline: none; resize: none; max-height: 200px; line-height: 1.4; }
-  #input:focus { border-color: var(--cyan); }
-  .round { width: 46px; height: 46px; border-radius: 50%; border: 1px solid var(--line); background: var(--panel); color: var(--cyan); font-size: 19px; cursor: pointer; flex-shrink: 0; }
+  form { display: flex; flex-direction: column; max-width: 760px; margin: 0 auto; background: var(--panel); border: 1px solid var(--line); border-radius: 24px; padding: 6px 8px 8px; backdrop-filter: blur(8px); box-shadow: 0 6px 30px rgba(0,0,0,.35); }
+  form:focus-within { border-color: rgba(56,189,248,.55); }
+  #input { width: 100%; background: none; border: none; color: var(--text); padding: 10px 10px 6px; font: inherit; outline: none; resize: none; max-height: 220px; line-height: 1.45; }
+  .tools { display: flex; align-items: center; gap: 4px; }
+  .tools .spacer { flex: 1; }
+  .round { width: 36px; height: 36px; border-radius: 50%; border: none; background: none; color: var(--muted); font-size: 17px; cursor: pointer; flex-shrink: 0; display: grid; place-items: center; }
+  .round:hover { background: rgba(56,189,248,.1); color: var(--text); }
   .round.rec { background: var(--ok); color: #04210f; animation: breathe 1s infinite; }
-  #send { background: var(--cyan); color: #04121f; border: none; }
+  #send { background: var(--cyan); color: #04121f; font-size: 18px; font-weight: 700; }
+  #send:hover { background: var(--cyan-soft); }
+  .disclaimer { text-align: center; font-size: 11.5px; color: var(--muted); margin-top: 7px; }
   #drop { position: fixed; inset: 0; background: rgba(5,8,15,.85); border: 3px dashed var(--cyan); z-index: 20; display: none; align-items: center; justify-content: center; font-size: 22px; color: var(--cyan); }
 
   /* Visionneuse d'image */
@@ -151,10 +186,7 @@
   #login .logo-card img { width: min(220px, 55vw); display: block; }
 
   /* Profil / compte */
-  #me-btn { display: flex; align-items: center; gap: 7px; background: var(--panel); border: 1px solid var(--line); color: var(--text); border-radius: 99px; padding: 3px 10px 3px 3px; cursor: pointer; font-size: 13px; }
-  #me-btn img, #me-btn .av { width: 30px; height: 30px; border-radius: 50%; object-fit: cover; background: #1e293b; display: grid; place-items: center; font-size: 15px; }
-  #me-btn.admin { border-color: rgba(251,191,36,.6); }
-  #me-menu { position: absolute; right: 14px; top: 58px; width: 300px; background: var(--panel-solid); border: 1px solid var(--line); border-radius: 14px; padding: 8px; z-index: 10; box-shadow: 0 14px 40px rgba(0,0,0,.55); display: none; }
+  #me-menu { position: fixed; left: 10px; bottom: 66px; width: 300px; background: var(--panel-solid); border: 1px solid var(--line); border-radius: 14px; padding: 8px; z-index: 10; box-shadow: 0 14px 40px rgba(0,0,0,.55); display: none; }
   #me-menu.open { display: block; }
   #me-menu .who { padding: 10px; border-bottom: 1px solid var(--line); margin-bottom: 6px; font-size: 13px; color: var(--muted); }
   #me-menu .who b { color: var(--text); font-size: 14.5px; display: block; }
@@ -165,7 +197,7 @@
   #me-menu .note { font-size: 12px; color: var(--muted); padding: 2px 10px 8px; }
   #pin-box { margin: 6px 4px; padding: 12px; border: 1px dashed var(--cyan); border-radius: 10px; text-align: center; font-size: 12.5px; color: var(--muted); }
   #pin-box .pin { font: 700 30px/1.2 Consolas, monospace; letter-spacing: .25em; color: var(--cyan); margin: 4px 0; }
-  #setup-banner { display: none; max-width: 820px; margin: 10px auto 0; padding: 10px 14px; border: 1px solid var(--warn); border-radius: 12px; background: rgba(251,191,36,.08); font-size: 13.5px; align-items: center; gap: 12px; }
+  #setup-banner { display: none; max-width: 760px; margin: 10px auto 0; width: calc(100% - 32px); padding: 10px 14px; border: 1px solid var(--warn); border-radius: 12px; background: rgba(251,191,36,.08); font-size: 13.5px; align-items: center; gap: 12px; }
   #setup-banner.show { display: flex; }
   #setup-banner span { flex: 1; }
   .gbtn { display: inline-flex; align-items: center; gap: 10px; background: #fff; color: #1f2937; border: none; border-radius: 10px; padding: 10px 18px; font-weight: 600; cursor: pointer; text-decoration: none; font-size: 14px; }
@@ -176,13 +208,16 @@
   #login small { color: var(--muted); display: block; max-width: 340px; }
 
   @media (max-width: 900px) {
-    #sidebar { position: absolute; top: 0; bottom: 0; left: 0; z-index: 5; box-shadow: 10px 0 30px rgba(0,0,0,.5); }
+    #sidebar { position: absolute; top: 0; bottom: 0; left: 0; z-index: 5; width: min(300px, 84vw); background: #05080f; box-shadow: 0 0 0 100vmax rgba(0,0,0,.55); }
   }
   @media (max-width: 600px) {
-    header { padding: 8px 10px; gap: 8px; } header h1 { letter-spacing: .2em; font-size: 16px; gap: 8px; }
-    .emblem-badge { width: 32px; height: 32px; } .badge { display: none; } #me-btn .label { display: none; } #me-btn { padding-right: 3px; }
-    #core { width: 120px; height: 120px; }
-    select, .icon-btn { padding: 5px 7px; }
+    header { padding: 6px 6px; gap: 2px; } .badge, .hdr-brand, #sidebar.hidden ~ #main .hdr-brand { display: none; }
+    #core-wrap.compact #state { display: none; }
+    select { font-size: 14px; padding: 6px 4px; }
+    #core { width: 110px; height: 110px; } #greet { font-size: 22px; }
+    .msg.atlas { padding-left: 0; } .msg.atlas::before { display: none; }
+    .msg.user .bubble { max-width: 88%; }
+    #composer { padding: 4px 10px calc(8px + env(safe-area-inset-bottom)); }
   }
 </style>
 </head>
@@ -202,45 +237,65 @@
   <p id="login-error" style="color:var(--danger)"></p>
 </div>
 
-<header>
-  <button class="icon-btn" id="menu-btn" title="Historique des conversations">☰</button>
-  <h1><span class="emblem-badge"><img src="/assets/logo_emblem.png" alt=""></span><span>ATLAS<span class="ai"> AI</span></span></h1>
-  <span class="badge" id="engine-badge">…</span>
-  <span class="spacer"></span>
-  <select id="engine" title="Cerveau utilisé">
-    <option value="auto">Auto</option>
-    <option value="claude">Claude</option>
-    <option value="local">Local</option>
-  </select>
-  <button class="icon-btn" id="voice-btn" title="Lire les réponses à voix haute">🔊</button>
-  <button class="icon-btn" id="wake-btn" title="Écoute permanente : dis « Atlas, ... »">👂</button>
-  <button id="me-btn" title="Mon compte"><span class="av">👤</span><span class="label">…</span></button>
-</header>
 <div id="me-menu"></div>
 
 <div id="layout">
   <aside id="sidebar">
-    <button id="new-conv">＋ Nouvelle conversation</button>
+    <div class="side-top">
+      <h1 class="brand"><span class="emblem-badge"><img src="/assets/logo_emblem.png" alt=""></span><span>ATLAS<span class="ai"> AI</span></span></h1>
+      <button class="ghost" id="side-close" title="Fermer le panneau">⟨</button>
+    </div>
+    <button id="new-conv"><span class="plus">＋</span> Nouvelle conversation</button>
     <div id="conv-list"></div>
+    <div class="side-bottom">
+      <button id="me-btn" title="Mon compte"><span class="av">👤</span><span class="label">…</span></button>
+    </div>
   </aside>
 
-  <div id="main">
-    <div id="core-wrap">
-      <div id="core" title="Clique pour parler"><div class="ring r1"></div><div class="ring r2"></div><div class="ring r3"></div></div>
-      <div id="state">En ligne</div>
-    </div>
+  <div id="main" class="empty">
+    <header>
+      <button class="ghost" id="menu-btn" title="Afficher les conversations">☰</button>
+      <button class="ghost" id="hdr-new" title="Nouvelle conversation">✎</button>
+      <span class="hdr-brand"><span class="emblem-badge"><img src="/assets/logo_emblem.png" alt=""></span></span>
+      <span class="model">
+        <select id="engine" title="Cerveau utilisé">
+          <option value="auto">Atlas · Auto</option>
+          <option value="claude">Atlas · Claude</option>
+          <option value="local">Atlas · Local</option>
+        </select>
+        <span class="badge" id="engine-badge">…</span>
+      </span>
+      <span class="spacer"></span>
+      <span id="hdr-core"></span>
+      <span class="spacer"></span>
+      <button class="ghost" id="voice-btn" title="Lire les réponses à voix haute">🔊</button>
+      <button class="ghost" id="wake-btn" title="Écoute permanente : dis « Atlas, ... »">👂</button>
+    </header>
 
     <div id="setup-banner"><span>👑 <b>Dernière étape :</b> connecte ton compte Google pour qu'Atlas te reconnaisse comme son créateur et accède à Gmail, Agenda et Drive.</span><a class="gbtn" id="setup-google" href="/oauth/google/start"><svg viewBox="0 0 48 48"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3 0 5.8 1.1 7.9 3l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3 0 5.8 1.1 7.9 3l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg> Connecter</a></div>
+
+    <div id="hero">
+      <div id="core-wrap">
+        <div id="core" title="Clique pour parler"><div class="ring r1"></div><div class="ring r2"></div><div class="ring r3"></div></div>
+        <div id="state">En ligne</div>
+      </div>
+      <h2 id="greet">Que puis-je faire pour toi ?</h2>
+    </div>
+
     <div id="log"></div>
 
     <div id="composer">
       <div id="pending"></div>
       <form id="form">
-        <button type="button" class="round" id="attach" title="Joindre une image ou un fichier">📎</button>
-        <button type="button" class="round" id="mic" title="Parler">🎙</button>
-        <textarea id="input" rows="1" placeholder="Écris à Atlas… (Maj+Entrée pour aller à la ligne)" autocomplete="off"></textarea>
-        <button class="round" id="send" title="Envoyer">➤</button>
+        <textarea id="input" rows="1" placeholder="Écris à Atlas…" autocomplete="off"></textarea>
+        <div class="tools">
+          <button type="button" class="round" id="attach" title="Joindre une image ou un fichier">＋</button>
+          <span class="spacer"></span>
+          <button type="button" class="round" id="mic" title="Parler">🎙</button>
+          <button class="round" id="send" title="Envoyer (Entrée)">↑</button>
+        </div>
       </form>
+      <div class="disclaimer">Atlas peut faire des erreurs. Vérifie les informations importantes.</div>
       <input type="file" id="file-input" multiple hidden
              accept="image/*,.pdf,.docx,.xlsx,.xlsm,.csv,.txt,.md,.json,.py,.js,.html,.css,.java,.c,.cpp,.cs,.kt,.xml,.log">
     </div>
@@ -313,8 +368,10 @@ async function refreshMe() {
   $("setup-banner").classList.toggle("show", ME.role === "admin" && (ME.setup || !ME.google.connected));
   $("setup-google").style.display = ME.is_local ? "" : "none";
   if (!ME.is_local && $("setup-banner").classList.contains("show"))
-    $("setup-banner").querySelector("span").innerHTML = "👑 <b>Dernière étape :</b> connecte ton compte Google <b>depuis le PC</b> (menu en haut à droite) pour qu'Atlas te reconnaisse comme son créateur.";
+    $("setup-banner").querySelector("span").innerHTML = "👑 <b>Dernière étape :</b> connecte ton compte Google <b>depuis le PC</b> (menu de ton profil, en bas à gauche) pour qu'Atlas te reconnaisse comme son créateur.";
   $("engine").style.display = ME.role === "admin" ? "" : "none";
+  const first = own ? (own.given_name || (own.name || "").split(" ")[0]) : "";
+  $("greet").innerHTML = first ? `Bonjour <span class="who">${esc(first)}</span>, que puis-je faire pour toi ?` : "Que puis-je faire pour toi ?";
 }
 
 function menuItem(label, fn, disabled = false) {
@@ -466,7 +523,15 @@ function setState(s, label) {
   core.className = s || "";
   stateEl.textContent = label || "En ligne";
 }
-function updateCompact() { $("core-wrap").classList.toggle("compact", log.querySelectorAll(".msg.user").length > 0); }
+// Accueil (grand noyau + boîte de saisie au milieu) tant qu'il n'y a pas de message ;
+// ensuite le noyau se range en petit dans l'en-tête, comme le logo de Claude / ChatGPT.
+function updateCompact() {
+  const empty = !log.querySelector(".msg");
+  $("main").classList.toggle("empty", empty);
+  const cw = $("core-wrap"), slot = empty ? $("hero") : $("hdr-core");
+  if (cw.parentElement !== slot) slot.prepend(cw);
+  cw.classList.toggle("compact", !empty);
+}
 
 function addMessage(who, text, extra = {}) {
   const row = document.createElement("div");
@@ -490,6 +555,14 @@ function addMessage(who, text, extra = {}) {
   if (extra.confirm) b.appendChild(confirmBox(extra.confirm));
   row.appendChild(b);
   if (extra.files?.length) row.appendChild(outputs(extra.files));
+  if (who === "atlas" && text) {
+    const bar = document.createElement("div"); bar.className = "actions";
+    const cp = document.createElement("button"); cp.textContent = "⧉ Copier"; cp.title = "Copier la réponse";
+    cp.onclick = () => { navigator.clipboard?.writeText(text); cp.textContent = "✓ Copié"; setTimeout(() => cp.textContent = "⧉ Copier", 1500); };
+    const sp = document.createElement("button"); sp.textContent = "🔊 Lire"; sp.title = "Lire à voix haute";
+    sp.onclick = () => speak(text);
+    bar.append(cp, sp); row.appendChild(bar);
+  }
   log.appendChild(row);
   updateCompact();
   log.scrollTop = log.scrollHeight;
@@ -598,7 +671,6 @@ async function handleReply(call, viaVoice) {
 }
 
 const input = $("input");
-if (window.innerWidth <= 600) input.placeholder = "Écris à Atlas…";
 function autoGrow() { input.style.height = "auto"; input.style.height = Math.min(input.scrollHeight, 200) + "px"; }
 input.addEventListener("input", autoGrow);
 input.addEventListener("keydown", (e) => {
@@ -635,7 +707,6 @@ async function loadConversations() {
 }
 function showConversation(conv) {
   log.innerHTML = "";
-  if (!conv.messages.length) addMessage("atlas", "Atlas en ligne. Que puis-je faire pour toi ?");
   for (const m of conv.messages) addMessage(m.role === "user" ? "user" : "atlas", m.text, m);
   updateCompact();
 }
@@ -652,8 +723,16 @@ $("new-conv").onclick = async () => {
   if (window.innerWidth <= 900) $("sidebar").classList.add("hidden");
   input.focus();
 };
-$("menu-btn").onclick = () => $("sidebar").classList.toggle("hidden");
-if (window.innerWidth <= 900) $("sidebar").classList.add("hidden");
+function setSidebar(open) {
+  $("sidebar").classList.toggle("hidden", !open);
+  if (window.innerWidth > 900) localStorage.setItem("atlas_sidebar", open ? "on" : "off");
+}
+$("menu-btn").onclick = (e) => { e.stopPropagation(); setSidebar(true); };
+$("side-close").onclick = () => setSidebar(false);
+$("hdr-new").onclick = () => $("new-conv").click();
+$("main").addEventListener("click", () => { if (window.innerWidth <= 900) $("sidebar").classList.add("hidden"); });
+if (window.innerWidth <= 900 || localStorage.getItem("atlas_sidebar") === "off") $("sidebar").classList.add("hidden");
+updateCompact();
 
 // ---------- Voix : Atlas parle ----------
 let voiceOn = localStorage.getItem("atlas_voice") === "on";
