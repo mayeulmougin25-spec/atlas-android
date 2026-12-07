@@ -190,14 +190,22 @@ def _run_bot():
         async def on_message(msg: "discord.Message"):
             if msg.author.bot or not settings()["enabled"]:
                 return
+            state["last_seen"] = time.strftime("%H:%M:%S")
             private = msg.guild is None
             mentioned = client.user in msg.mentions
+            # On a pu mentionner le rôle « Atlas » créé par Discord au lieu du bot lui-même
+            my_roles = [r for r in (msg.guild.me.roles if msg.guild else []) if r.managed or r.name == client.user.name]
+            role_hit = [r for r in getattr(msg, "role_mentions", []) if r in my_roles]
+            mentioned = mentioned or bool(role_hit)
             replying = False
             if msg.reference and msg.reference.resolved and isinstance(msg.reference.resolved, discord.Message):
                 replying = msg.reference.resolved.author.id == client.user.id
             if not (private or mentioned or replying):
                 return
-            text = msg.content.replace(f"<@{client.user.id}>", "").replace(f"<@!{client.user.id}>", "").strip()
+            text = msg.content.replace(f"<@{client.user.id}>", "").replace(f"<@!{client.user.id}>", "")
+            for r in role_hit:
+                text = text.replace(f"<@&{r.id}>", "")
+            text = text.strip()
             f = _friend(msg.author.id)
 
             if text.lower() in ("!nouveau", "!new", "!reset"):

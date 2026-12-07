@@ -1015,6 +1015,7 @@ async function showDiscord() {
     $("dc-state").innerHTML = `<div><b style="color:${color}">● ${DISCORD_STATE[st.status] || st.status}</b>` +
       (st.bot_name ? ` — connecté en tant que <b>${esc(st.bot_name)}</b> sur ${st.servers} serveur${st.servers > 1 ? "s" : ""}` : "") +
       (!st.has_token ? " — aucun jeton enregistré pour l'instant" : "") + `</div>` +
+      (st.status === "online" ? `<div>${st.last_seen ? "Dernier message reçu de Discord à " + st.last_seen : "Aucun message reçu pour l'instant : écris « @Atlas salut » sur ton serveur (choisis le bot, pas le rôle)."}</div>` : "") +
       (st.message ? `<div>${esc(st.message)}</div>` : "") +
       (st.invite ? `<div class="row" style="justify-content:flex-start"><a class="pbtn primary" href="${st.invite}" target="_blank" rel="noopener">${ic("plus")} Inviter le bot sur un serveur</a>
          <button class="pbtn" id="dc-copy">${ic("copy")} Copier le lien d'invitation</button></div>` : "");
