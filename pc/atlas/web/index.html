@@ -479,6 +479,10 @@ function renderMenu() {
   else if (ME.role === "admin") who.innerHTML = `<b>Mode installation</b>Aucun créateur enregistré : connecte ton compte Google sur le PC.`;
   else who.innerHTML = `<b>Invité</b>${ME.creator ? "Atlas appartient à " + esc(ME.creator) + "." : ""} Tu peux discuter et créer des images ou documents.`;
   m.appendChild(who);
+  m.appendChild(menuItem(ttsMode === "pc" ? "@volume@Voix : Windows (tester la voix du navigateur)" : "@volume@Voix : navigateur (passer à celle de Windows)", () => {
+    setTtsMode(ttsMode === "pc" ? "edge" : "pc"); renderMenu();
+    speak("Voilà ma voix. Tu m'entends bien ?");
+  }));
   m.appendChild(menuItem("@user@À propos de moi (ce qu'Atlas sait de moi)", showProfile));
   if (ME.role === "admin") {
     if (ME.google.connected && ME.owner) {
@@ -1076,6 +1080,48 @@ if (window.innerWidth <= 900 || localStorage.getItem("atlas_sidebar") === "off")
 updateCompact();
 
 // ---------- Voix : Atlas parle ----------
+// Voix robuste : celle du navigateur, et si elle reste muette, celle de Windows fabriquée par le PC.
+let ttsAudio = null, ttsUtt = null, ttsTimer = null;
+let ttsMode = localStorage.getItem("atlas_tts") || "edge";   // "edge" (navigateur) ou "pc" (Windows)
+function stopVoice() {
+  clearTimeout(ttsTimer);
+  if ("speechSynthesis" in window) speechSynthesis.cancel();
+  if (ttsAudio) { ttsAudio.pause(); ttsAudio = null; }
+}
+function voiceOut(text, voice, rate, onstart, onend) {
+  stopVoice();
+  let started = false, done = false, fellBack = false;
+  const begin = () => { if (!started) { started = true; onstart && onstart(); } };
+  const finish = () => { if (done) return; done = true; clearTimeout(ttsTimer); onend && onend(); };
+  const viaPc = async () => {
+    try {
+      const res = await fetch("/api/tts", { method: "POST", body: JSON.stringify({ text }),
+        headers: { "X-Atlas-Session": SESSION, "Content-Type": "application/json" } });
+      if (!res.ok) throw new Error(res.status);
+      if (done) return;
+      const a = new Audio(URL.createObjectURL(await res.blob())); ttsAudio = a;
+      a.onplay = begin; a.onended = a.onerror = finish;
+      await a.play();
+    } catch (e) { console.warn("voix PC :", e); finish(); }
+  };
+  const fallback = () => {
+    if (fellBack || done) return;
+    fellBack = true; speechSynthesis.cancel();
+    ttsMode = "pc"; localStorage.setItem("atlas_tts", "pc");
+    viaPc();
+  };
+  if (ttsMode === "pc" || !("speechSynthesis" in window)) return viaPc();
+  const u = new SpeechSynthesisUtterance(text); ttsUtt = u;   // gardée en mémoire (bug de Chrome/Edge)
+  u.lang = "fr-FR"; u.rate = rate; u.voice = voice || null;
+  u.onstart = () => { clearTimeout(ttsTimer); begin(); };
+  u.onend = () => { if (!fellBack) finish(); };
+  u.onerror = (e) => { if (fellBack) return; if (e.error === "interrupted" || e.error === "canceled") finish(); else fallback(); };
+  ttsTimer = setTimeout(() => { if (!started) fallback(); }, 3000);
+  speechSynthesis.resume();
+  speechSynthesis.speak(u);
+}
+function setTtsMode(m) { ttsMode = m; localStorage.setItem("atlas_tts", m); }
+
 let voiceOn = localStorage.getItem("atlas_voice") === "on";
 let speaking = false;
 function pickVoice() {
@@ -1089,16 +1135,12 @@ function plain(md) {  // texte à lire : sans Markdown ni blocs de code
     .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1").replace(/[#*_>|~]/g, "").replace(/^\s*[-+]\s+/gm, "").replace(/\s+/g, " ").trim();
 }
 function speak(text) {
-  if (!("speechSynthesis" in window)) return;
-  speechSynthesis.cancel();
-  const u = new SpeechSynthesisUtterance(plain(text));
-  u.lang = "fr-FR"; u.rate = 1.05; u.voice = pickVoice() || null;
-  u.onstart = () => { speaking = true; pauseWake(); setState("speaking", "Atlas parle…"); };
-  u.onend = u.onerror = () => { speaking = false; setState(wakeMode ? "listening" : "", wakeMode ? "J'écoute… dis « Atlas »" : "En ligne"); resumeWake(); };
-  speechSynthesis.speak(u);
+  voiceOut(plain(text), pickVoice(), 1.05,
+    () => { speaking = true; pauseWake(); setState("speaking", "Atlas parle…"); },
+    () => { speaking = false; setState(wakeMode ? "listening" : "", wakeMode ? "J'écoute… dis « Atlas »" : "En ligne"); resumeWake(); });
 }
 function updateVoiceBtn() { $("voice-btn").classList.toggle("on", voiceOn); $("voice-btn").innerHTML = ic(voiceOn ? "volume" : "mute"); }
-$("voice-btn").onclick = () => { voiceOn = !voiceOn; localStorage.setItem("atlas_voice", voiceOn ? "on" : "off"); if (!voiceOn) speechSynthesis.cancel(); updateVoiceBtn(); };
+$("voice-btn").onclick = () => { voiceOn = !voiceOn; localStorage.setItem("atlas_voice", voiceOn ? "on" : "off"); if (!voiceOn) stopVoice(); updateVoiceBtn(); };
 
 // ---------- Voix : Atlas écoute ----------
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -1135,7 +1177,7 @@ async function earsReady() {
 async function earsListenOnce() {
   if (!(await earsReady())) return setState("", "En ligne");
   if (wakeMode) toggleWake();
-  speechSynthesis.cancel();
+  stopVoice();
   $("mic").classList.add("rec"); setState("listening", "Je t'écoute…");
   try {
     const r = await api("/api/listen", { max_wait: 8 });
@@ -1149,7 +1191,7 @@ function listenOnce() {
   if (useEars()) return earsListenOnce();
   if (!micAvailable) return micUnavailable();
   if (wakeMode) toggleWake();
-  speechSynthesis.cancel();
+  stopVoice();
   const rec = new SR();
   rec.lang = "fr-FR"; rec.interimResults = true;
   $("mic").classList.add("rec"); setState("listening", "Je t'écoute…");
@@ -1285,7 +1327,7 @@ async function start() {
 }
 
 updateVoiceBtn();
-speechSynthesis?.getVoices();
+if ("speechSynthesis" in window) speechSynthesis.getVoices();
 start();
 </script>
 </body>

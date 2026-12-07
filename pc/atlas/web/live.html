@@ -84,18 +84,57 @@ setInterval(() => {
 }, 3000);
 
 // ---------- Voix : Atlas parle ----------
+// Voix robuste : celle du navigateur, et si elle reste muette, celle de Windows fabriquée par le PC.
+let ttsAudio = null, ttsUtt = null, ttsTimer = null;
+let ttsMode = localStorage.getItem("atlas_tts") || "edge";   // "edge" (navigateur) ou "pc" (Windows)
+function stopVoice() {
+  clearTimeout(ttsTimer);
+  if ("speechSynthesis" in window) speechSynthesis.cancel();
+  if (ttsAudio) { ttsAudio.pause(); ttsAudio = null; }
+}
+function voiceOut(text, voice, rate, onstart, onend) {
+  stopVoice();
+  let started = false, done = false, fellBack = false;
+  const begin = () => { if (!started) { started = true; onstart && onstart(); } };
+  const finish = () => { if (done) return; done = true; clearTimeout(ttsTimer); onend && onend(); };
+  const viaPc = async () => {
+    try {
+      const res = await fetch("/api/tts", { method: "POST", body: JSON.stringify({ text }),
+        headers: { "X-Atlas-Session": SESSION, "Content-Type": "application/json" } });
+      if (!res.ok) throw new Error(res.status);
+      if (done) return;
+      const a = new Audio(URL.createObjectURL(await res.blob())); ttsAudio = a;
+      a.onplay = begin; a.onended = a.onerror = finish;
+      await a.play();
+    } catch (e) { console.warn("voix PC :", e); finish(); }
+  };
+  const fallback = () => {
+    if (fellBack || done) return;
+    fellBack = true; speechSynthesis.cancel();
+    ttsMode = "pc"; localStorage.setItem("atlas_tts", "pc");
+    viaPc();
+  };
+  if (ttsMode === "pc" || !("speechSynthesis" in window)) return viaPc();
+  const u = new SpeechSynthesisUtterance(text); ttsUtt = u;   // gardée en mémoire (bug de Chrome/Edge)
+  u.lang = "fr-FR"; u.rate = rate; u.voice = voice || null;
+  u.onstart = () => { clearTimeout(ttsTimer); begin(); };
+  u.onend = () => { if (!fellBack) finish(); };
+  u.onerror = (e) => { if (fellBack) return; if (e.error === "interrupted" || e.error === "canceled") finish(); else fallback(); };
+  ttsTimer = setTimeout(() => { if (!started) fallback(); }, 3000);
+  speechSynthesis.resume();
+  speechSynthesis.speak(u);
+}
+function setTtsMode(m) { ttsMode = m; localStorage.setItem("atlas_tts", m); }
+
 function frenchVoice() {
   const vs = speechSynthesis.getVoices().filter(v => v.lang.startsWith("fr"));
   return vs.find(v => /natural|online/i.test(v.name)) || vs[0] || null;
 }
 function say(text, then) {
   stopRec();
-  speechSynthesis.cancel();
-  const u = new SpeechSynthesisUtterance(text);
-  u.lang = "fr-FR"; u.rate = 1.07; u.voice = frenchVoice();
   speaking = true; setMode("speaking");
-  u.onend = u.onerror = () => { speaking = false; lastActivity = Date.now(); if (mode === "speaking") (then || listen)(); };
-  speechSynthesis.speak(u);
+  voiceOut(text, frenchVoice(), 1.07, null,
+    () => { speaking = false; lastActivity = Date.now(); if (mode === "speaking") (then || listen)(); });
 }
 
 // ---------- Voix : Atlas écoute en continu (micro du PC, transcrit par Atlas avec Whisper) ----------
@@ -164,7 +203,7 @@ async function ask(text, spontaneous) {
 
 // ---------- Boutons ----------
 $("core").onclick = () => {
-  if (mode === "speaking") { speechSynthesis.cancel(); speaking = false; listen(); }
+  if (mode === "speaking") { stopVoice(); speaking = false; listen(); }
   else if (mode === "listening") { stopRec(); setMode("paused"); }
   else if (mode === "paused") listen();
 };
@@ -172,7 +211,7 @@ function end() {
   fetch("/api/live/stop", { method: "POST", keepalive: true, headers: { "X-Atlas-Session": SESSION } });
 }
 $("stop").onclick = () => {
-  stopRec(); speechSynthesis.cancel(); setMode("paused"); end();
+  stopRec(); stopVoice(); setMode("paused"); end();
   show("Live terminé. La conversation est dans ton historique. Tu peux fermer cette fenêtre.");
   window.close();
 };

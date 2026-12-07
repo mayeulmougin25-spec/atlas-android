@@ -117,6 +117,23 @@ def local_admin(request: Request, u: dict = Depends(admin)) -> dict:
     return u
 
 
+class TtsIn(BaseModel):
+    text: str
+
+
+@app.post("/api/tts")
+def tts_speak(body: TtsIn, u: dict = Depends(user)):
+    """Voix de secours fabriquée par Windows (quand celle du navigateur ne marche pas)."""
+    from fastapi.responses import Response
+    from . import tts
+    if not tts.available():
+        raise HTTPException(501, "Voix du PC indisponible")
+    try:
+        return Response(tts.synthesize(body.text), media_type="audio/wav")
+    except Exception as e:
+        raise HTTPException(500, str(e))
+
+
 @app.get("/api/ears")
 def ears_status(u: dict = Depends(local_admin)):
     return ears.status()
