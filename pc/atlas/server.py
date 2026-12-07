@@ -465,7 +465,9 @@ class SyncMemoryIn(BaseModel):
 
 @app.get("/api/sync/state")
 def sync_state(u: dict = Depends(user)):
-    return {"items": history.list_all(u["user"]), "deleted": history.deleted()}
+    # Les conversations des projets restent sur le PC (le téléphone les ouvre à distance)
+    return {"items": [c for c in history.list_all(u["user"]) if not c.get("project")],
+            "deleted": history.deleted()}
 
 
 @app.get("/api/sync/conversation/{conv_id}")
@@ -552,6 +554,159 @@ def delete_conversation(conv_id: str, u: dict = Depends(user)):
         if b.conv["id"] == conv_id:
             b.new_conversation()
     return {"ok": True, "current": b.conv["id"]}
+
+
+# --- Projets et Atlas Code ------------------------------------------------------
+from . import projects  # noqa: E402
+
+
+class ProjectIn(BaseModel):
+    name: str = ""
+    instructions: str = ""
+    kind: str = "chat"
+
+
+class ProjectEdit(BaseModel):
+    name: str | None = None
+    instructions: str | None = None
+
+
+def own_project(pid: str, u: dict) -> dict:
+    p = projects.get(pid)
+    if not p or p.get("owner") != u["user"]:
+        raise HTTPException(404, "Projet introuvable")
+    if p.get("kind") == "code" and u["role"] != "admin":
+        raise HTTPException(403, "Atlas Code est réservé à l'administrateur")
+    return p
+
+
+def project_view(p: dict, u: dict) -> dict:
+    convs = [c for c in history.list_all(u["user"]) if c.get("project") == p["id"]]
+    return {**p, "files": projects.files(p["id"]), "conversations": convs}
+
+
+@app.get("/api/projects")
+def list_projects(kind: str = "chat", u: dict = Depends(user)):
+    if kind == "code" and u["role"] != "admin":
+        return []
+    counts: dict[str, int] = {}
+    for c in history.list_all(u["user"]):
+        if c.get("project"):
+            counts[c["project"]] = counts.get(c["project"], 0) + 1
+    return [{**p, "conversations": counts.get(p["id"], 0), "files": len(projects.files(p["id"]))}
+            for p in projects.list_all(u["user"], kind)]
+
+
+@app.post("/api/projects")
+def create_project(body: ProjectIn, u: dict = Depends(user)):
+    if body.kind == "code" and u["role"] != "admin":
+        raise HTTPException(403, "Atlas Code est réservé à l'administrateur")
+    return projects.create(u["user"], body.name, body.instructions, body.kind)
+
+
+@app.get("/api/projects/{pid}")
+def get_project(pid: str, u: dict = Depends(user)):
+    return project_view(own_project(pid, u), u)
+
+
+@app.put("/api/projects/{pid}")
+def edit_project(pid: str, body: ProjectEdit, u: dict = Depends(user)):
+    own_project(pid, u)
+    return project_view(projects.update(pid, body.name, body.instructions), u)
+
+
+@app.delete("/api/projects/{pid}")
+def delete_project(pid: str, u: dict = Depends(user)):
+    own_project(pid, u)
+    b = brain_for(u)
+    with Brain.lock:
+        for c in history.list_all(u["user"]):
+            if c.get("project") == pid:
+                history.delete(c["id"])
+        if b.conv.get("project") == pid:
+            b.new_conversation()
+        projects.delete(pid)
+    return {"ok": True}
+
+
+@app.post("/api/projects/{pid}/files")
+async def add_project_file(pid: str, file: UploadFile = File(...), u: dict = Depends(user)):
+    own_project(pid, u)
+    data = await file.read()
+    if len(data) > MAX_UPLOAD:
+        raise HTTPException(413, "Fichier trop gros (40 Mo maximum)")
+    return projects.add_file(pid, file.filename, data)
+
+
+@app.delete("/api/projects/{pid}/files/{name}")
+def remove_project_file(pid: str, name: str, u: dict = Depends(user)):
+    own_project(pid, u)
+    projects.remove_file(pid, name)
+    return {"ok": True}
+
+
+@app.post("/api/projects/{pid}/new")
+def new_project_conversation(pid: str, u: dict = Depends(user)):
+    own_project(pid, u)
+    b = brain_for(u)
+    with Brain.lock:
+        b.new_conversation(project=pid)
+    return {"id": b.conv["id"], "project": pid}
+
+
+@app.post("/api/projects/{pid}/open-folder")
+def open_project_folder(pid: str, u: dict = Depends(admin)):
+    p = own_project(pid, u)
+    if not p.get("folder"):
+        raise HTTPException(400, "Ce projet n'a pas de dossier")
+    from .tools import _start
+    _start(p["folder"])
+    return {"ok": True}
+
+
+# Le téléphone discute dans un projet ou Atlas Code : c'est le PC qui répond
+class RemoteIn(BaseModel):
+    text: str = ""
+    conversation_id: str = ""
+    project: str = ""
+
+
+remote_brains: dict[str, Brain] = {}
+
+
+def remote_brain(u: dict) -> Brain:
+    key = u["user"] + ":distant"
+    if key not in remote_brains:
+        remote_brains[key] = Brain(user=u["user"], role=u["role"])
+    return remote_brains[key]
+
+
+@app.post("/api/remote/chat")
+def remote_chat(body: RemoteIn, u: dict = Depends(user)):
+    b = remote_brain(u)
+    with Brain.lock:
+        if body.conversation_id:
+            if b.conv["id"] != body.conversation_id and b.load_conversation(body.conversation_id) is None:
+                raise HTTPException(404, "Conversation introuvable")
+        elif body.project:
+            own_project(body.project, u)
+            b.new_conversation(project=body.project)
+    reply = b.ask(body.text.strip() or "Bonjour")
+    reply["conversation_id"] = b.conv["id"]
+    return reply
+
+
+class RemoteConfirmIn(BaseModel):
+    id: str
+    approved: bool
+
+
+@app.post("/api/remote/confirm")
+def remote_confirm(body: RemoteConfirmIn, u: dict = Depends(user)):
+    b = remote_brain(u)
+    reply = b.confirm(body.id, body.approved)
+    reply["conversation_id"] = b.conv["id"]
+    return reply
 
 
 @app.post("/api/reset")

@@ -20,12 +20,13 @@ import anthropic
 import httpx
 import ollama
 
-from . import accounts, attachments, config, creations, google_tools, history  # noqa: F401
+from . import accounts, attachments, config, creations, google_tools, history, projects  # noqa: F401
 # (creations et google_tools enregistrent leurs outils en étant importés)
 from .tools import (CURRENT, TOOLS, ToolOutput, claude_tools, describe_call, load_memory,
                     ollama_tools, run_tool, take_produced)
 
 MAX_TOOL_ROUNDS = 15
+MAX_CODE_ROUNDS = 40          # Atlas Code enchaîne beaucoup d'actions
 
 # Recherche web faite directement par les serveurs d'Anthropic (Claude seulement)
 CLAUDE_WEB_SEARCH = {"type": "web_search_20260318", "name": "web_search", "max_uses": 5}
@@ -174,9 +175,11 @@ class Brain:
     # ------------------------------------------------------------------ #
     #  Conversations
     # ------------------------------------------------------------------ #
-    def new_conversation(self):
+    def new_conversation(self, project: str | None = None):
         self.conv = {"id": history.new_id(), "title": "", "created": time.time(),
                      "owner": self.user, "messages": []}
+        if project:
+            self.conv["project"] = project
         # transcript = la conversation en texte simple, commune aux deux cerveaux
         self.transcript: list[tuple[str, str]] = []
         self.native: list = []          # historique au format du cerveau actif
@@ -208,6 +211,22 @@ class Brain:
         if not self.ephemeral:
             history.save(self.conv)
 
+    @property
+    def project(self) -> dict | None:
+        pid = self.conv.get("project")
+        return projects.get(pid) if pid else None
+
+    @property
+    def is_code(self) -> bool:
+        p = self.project
+        return bool(p and p.get("kind") == "code" and self.role == "admin")
+
+    def system_prompt(self) -> str:
+        prompt = build_system_prompt(self.voice, self.role)
+        if self.conv.get("project"):
+            prompt += projects.context(self.conv["project"])
+        return prompt
+
     def choose_engine(self) -> str:
         mode = self.forced_engine or config.MODE
         if mode in ("claude", "mistral", "local"):
@@ -222,7 +241,7 @@ class Brain:
         if config.MISTRAL_API_KEY or config.MISTRAL_LOCAL_MODEL:
             free.append("mistral")
         paid = ["claude"] if config.has_claude_credentials() else []
-        if not config.PRIORITY_FREE:
+        if not config.PRIORITY_FREE or self.is_code:   # Atlas Code : Claude d'abord
             return paid + free[::-1]
         return paid + free[::-1] if self.complex else free + paid
 
@@ -277,6 +296,8 @@ class Brain:
 
     # ------------------------------------------------------------------ #
     def _run_one(self, engine: str, actions: list[str], continuing: bool) -> dict:
+        p = self.project
+        CURRENT["workspace"] = p.get("folder") if p and p.get("kind") == "code" and self.role == "admin" else None
         if engine == "claude":
             return self._claude_loop(actions, continuing)
         if engine == "mistral":
@@ -444,14 +465,14 @@ class Brain:
         if not continuing:
             self._prepare("claude")
         client = anthropic.Anthropic()
-        tools = claude_tools(self.role) + [CLAUDE_WEB_SEARCH]
+        tools = claude_tools(self.role, self.is_code) + [CLAUDE_WEB_SEARCH]
         effort = config.CLAUDE_EFFORT_VOICE if self.voice else config.CLAUDE_EFFORT_TEXT
 
-        for _ in range(MAX_TOOL_ROUNDS):
+        for _ in range(MAX_CODE_ROUNDS if self.is_code else MAX_TOOL_ROUNDS):
             response = client.beta.messages.create(
                 model=config.CLAUDE_MODEL,
                 max_tokens=16000,
-                system=build_system_prompt(self.voice, self.role),
+                system=self.system_prompt(),
                 tools=tools,
                 messages=self.native,
                 output_config={"effort": effort},
@@ -490,14 +511,14 @@ class Brain:
             raise MistralError("Aucune clé Mistral : ajoute MISTRAL_API_KEY dans le fichier .env.")
         if not continuing:
             self._prepare("mistral")
-        tools = ollama_tools(self.role)  # même format « function » que Mistral
+        tools = ollama_tools(self.role, self.is_code)  # même format « function » que Mistral
 
         with httpx.Client(timeout=120) as client:
-            for _ in range(MAX_TOOL_ROUNDS):
+            for _ in range(MAX_CODE_ROUNDS if self.is_code else MAX_TOOL_ROUNDS):
                 r = client.post("https://api.mistral.ai/v1/chat/completions",
                                 headers={"Authorization": f"Bearer {config.MISTRAL_API_KEY}"},
                                 json={"model": config.MISTRAL_MODEL,
-                                      "messages": [{"role": "system", "content": build_system_prompt(self.voice, self.role)}]
+                                      "messages": [{"role": "system", "content": self.system_prompt()}]
                                       + self.native,
                                       "tools": tools, "tool_choice": "auto"})
                 if r.status_code == 401:
@@ -541,11 +562,11 @@ class Brain:
             self._prepare(engine)
         client = ollama.Client(host=config.OLLAMA_HOST)
 
-        for _ in range(MAX_TOOL_ROUNDS):
+        for _ in range(MAX_CODE_ROUNDS if self.is_code else MAX_TOOL_ROUNDS):
             response = client.chat(
                 model=model,
-                messages=[{"role": "system", "content": build_system_prompt(self.voice, self.role)}] + self.native,
-                tools=ollama_tools(self.role),
+                messages=[{"role": "system", "content": self.system_prompt()}] + self.native,
+                tools=ollama_tools(self.role, self.is_code),
             )
             msg = response.message
             self.native.append(msg)

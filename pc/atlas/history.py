@@ -71,8 +71,10 @@ def list_all(owner: str = "admin") -> list[dict]:
             continue
         if c.get("owner", "admin") != owner:  # chacun ne voit que ses conversations
             continue
-        items.append({"id": c["id"], "title": c.get("title") or "Conversation",
-                      "updated": c.get("updated", 0)})
+        item = {"id": c["id"], "title": c.get("title") or "Conversation", "updated": c.get("updated", 0)}
+        if c.get("project"):
+            item["project"] = c["project"]
+        items.append(item)
     return sorted(items, key=lambda c: c["updated"], reverse=True)
 
 

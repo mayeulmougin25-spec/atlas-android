@@ -111,6 +111,69 @@
 
   /* --- Conversation : colonne centrée, Atlas sans bulle, toi en bulle à droite --- */
   #log { flex: 1; overflow-y: auto; padding: 10px 16px 24px; scroll-behavior: smooth; }
+  /* Projets et Atlas Code */
+  .side-nav { display: flex; flex-direction: column; padding: 0 8px 4px; }
+  .side-nav button { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 10px; border: none; background: none;
+    color: #c3d2e4; cursor: pointer; font-size: 14px; text-align: left; }
+  .side-nav button .ico { width: 17px; height: 17px; color: var(--cyan-soft); }
+  .side-nav button:hover, .side-nav button.active { background: rgba(56,189,248,.1); color: var(--text); }
+  .conv-group.recents { padding-top: 10px; }
+  .conv .ptag { font-size: 10.5px; color: var(--cyan-soft); background: rgba(56,189,248,.1); border-radius: 6px; padding: 1px 6px; white-space: nowrap; max-width: 90px; overflow: hidden; text-overflow: ellipsis; flex: none; }
+  #pane { display: none; flex: 1; overflow-y: auto; padding: 18px 22px 30px; }
+  #main.paned #pane { display: block; }
+  #main.paned #hero, #main.paned #log, #main.paned #ctx-bar { display: none !important; }
+  #main.paned.list #composer { display: none; }
+  #main.paned.empty #composer { margin-bottom: 0; }
+  .pane-in { max-width: 920px; margin: 0 auto; }
+  .pane-head { display: flex; align-items: center; gap: 12px; margin-bottom: 6px; flex-wrap: wrap; }
+  .pane-head h2 { margin: 0; font-size: 24px; font-weight: 650; flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; }
+  .pane-head h2 .ico { width: 24px; height: 24px; color: var(--cyan); }
+  .pane-sub { color: var(--muted); margin: 0 0 18px; font-size: 14px; }
+  .pbtn { display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 10px; border: 1px solid #1e3350;
+    background: var(--panel, #0e192a); color: var(--text); cursor: pointer; font-size: 13.5px; }
+  .pbtn:hover { border-color: var(--cyan); }
+  .pbtn.primary { background: var(--cyan); color: #04121f; border-color: var(--cyan); font-weight: 600; }
+  .pbtn.danger { color: #f87171; }
+  .pbtn .ico { width: 16px; height: 16px; }
+  .back { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); cursor: pointer; font-size: 13px; margin-bottom: 10px; background: none; border: none; padding: 0; }
+  .back:hover { color: var(--text); }
+  .back .ico { width: 15px; height: 15px; }
+  .pgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px; }
+  .pcard { border: 1px solid #1a2c45; background: rgba(14,25,42,.75); border-radius: 14px; padding: 14px 16px; cursor: pointer; min-height: 118px; display: flex; flex-direction: column; gap: 6px; }
+  .pcard:hover { border-color: var(--cyan); background: rgba(14,25,42,.95); }
+  .pcard b { font-size: 15px; display: flex; align-items: center; gap: 8px; }
+  .pcard b .ico { width: 16px; height: 16px; color: var(--cyan); flex: none; }
+  .pcard p { margin: 0; color: #9fb2c8; font-size: 13px; flex: 1; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  .pcard small { color: var(--muted); font-size: 11.5px; }
+  .pempty { border: 1px dashed #1e3350; border-radius: 14px; padding: 28px; text-align: center; color: var(--muted); }
+  .pform { border: 1px solid #1a2c45; background: rgba(14,25,42,.8); border-radius: 14px; padding: 16px; margin-bottom: 16px; display: flex; flex-direction: column; gap: 10px; }
+  .pform input, .pform textarea, .pside textarea { width: 100%; background: #07101c; border: 1px solid #1e3350; border-radius: 10px; color: var(--text); padding: 10px 12px; font: inherit; font-size: 14px; resize: vertical; }
+  .pform input:focus, .pform textarea:focus, .pside textarea:focus { outline: none; border-color: var(--cyan); }
+  .pform .row { display: flex; gap: 8px; justify-content: flex-end; }
+  .pcols { display: grid; grid-template-columns: 1fr 320px; gap: 18px; align-items: start; }
+  @media (max-width: 900px) { .pcols { grid-template-columns: 1fr; } }
+  .pside { border: 1px solid #1a2c45; background: rgba(14,25,42,.75); border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+  .pside h4 { margin: 4px 0 0; font-size: 13px; color: var(--muted); font-weight: 600; letter-spacing: .04em; text-transform: uppercase; display: flex; align-items: center; justify-content: space-between; }
+  .pside h4 button { background: none; border: none; color: var(--cyan); cursor: pointer; display: flex; padding: 2px; }
+  .pside h4 button .ico { width: 16px; height: 16px; }
+  .pfile { display: flex; align-items: center; gap: 8px; font-size: 13px; padding: 6px 8px; border-radius: 8px; background: rgba(5,8,15,.5); }
+  .pfile span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pfile .ico { width: 15px; height: 15px; color: var(--cyan-soft); flex: none; }
+  .pfile button { background: none; border: none; color: var(--muted); cursor: pointer; display: flex; padding: 2px; }
+  .pfile button:hover { color: #f87171; }
+  .pconvs { display: flex; flex-direction: column; gap: 2px; }
+  .pconv { display: flex; align-items: center; gap: 10px; padding: 11px 12px; border-radius: 10px; cursor: pointer; border-bottom: 1px solid #101d31; }
+  .pconv:hover { background: rgba(56,189,248,.08); }
+  .pconv .ico { width: 16px; height: 16px; color: var(--muted); flex: none; }
+  .pconv span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pconv small { color: var(--muted); font-size: 12px; }
+  .pfolder { font: 12.5px Consolas, monospace; color: var(--cyan-soft); background: rgba(5,8,15,.6); border-radius: 8px; padding: 8px 10px; word-break: break-all; }
+  .phint { color: var(--muted); font-size: 13px; margin: 4px 0 10px; }
+  #ctx-bar { display: none; padding: 8px 16px 0; }
+  #ctx-bar.on { display: block; }
+  #ctx-bar button { display: inline-flex; align-items: center; gap: 7px; background: rgba(56,189,248,.1); border: 1px solid rgba(56,189,248,.25); color: var(--cyan-soft);
+    border-radius: 999px; padding: 4px 12px; cursor: pointer; font-size: 12.5px; }
+  #ctx-bar button .ico { width: 14px; height: 14px; }
   .msg { max-width: 760px; margin: 18px auto; display: flex; flex-direction: column; position: relative; }
   .msg .bubble { word-wrap: break-word; }
   .msg.user { align-items: flex-end; }
@@ -261,6 +324,11 @@
       <button class="ghost" id="side-close" title="Fermer le panneau"><i data-icon="panel"></i></button>
     </div>
     <button id="new-conv"><span class="plus"><i data-icon="plus"></i></span> Nouvelle conversation</button>
+    <nav class="side-nav">
+      <button id="nav-projects"><i data-icon="folder"></i> Projets</button>
+      <button id="nav-code"><i data-icon="code"></i> Atlas Code</button>
+    </nav>
+    <div class="conv-group recents">Récents</div>
     <div id="conv-list"></div>
     <div class="side-bottom">
       <button id="me-btn" title="Mon compte"><span class="av"><i data-icon="user"></i></span><span class="label">…</span></button>
@@ -299,6 +367,8 @@
       <h2 id="greet">Que puis-je faire pour toi ?</h2>
     </div>
 
+    <div id="pane"></div>
+    <div id="ctx-bar"></div>
     <div id="log"></div>
 
     <div id="composer">
@@ -325,7 +395,7 @@
 <script>
 const $ = (id) => document.getElementById(id);
 // Icônes au trait (style Lucide, licence ISC), comme sur Claude / ChatGPT
-const ICONS = {"live": "<path d=\"M3 7V5a2 2 0 0 1 2-2h2\"/><path d=\"M17 3h2a2 2 0 0 1 2 2v2\"/><path d=\"M21 17v2a2 2 0 0 1-2 2h-2\"/><path d=\"M7 21H5a2 2 0 0 1-2-2v-2\"/><circle cx=\"12\" cy=\"12\" r=\"1\"/><path d=\"M18.944 12.33a1 1 0 0 0 0-.66 7.5 7.5 0 0 0-13.888 0 1 1 0 0 0 0 .66 7.5 7.5 0 0 0 13.888 0\"/>", "switchcam": "<path d=\"M11 19H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h5\"/><path d=\"M13 5h7a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-5\"/><circle cx=\"12\" cy=\"12\" r=\"3\"/><path d=\"m18 22-3-3 3-3\"/><path d=\"m6 2 3 3-3 3\"/>", "menu": "<path d=\"M4 6h16\"/><path d=\"M4 12h16\"/><path d=\"M4 18h16\"/>", "edit": "<path d=\"M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7\"/><path d=\"M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.84a.5.5 0 0 1-.62-.62l.84-2.873a2 2 0 0 1 .506-.852z\"/>", "panel": "<rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\"/><path d=\"M9 3v18\"/>", "plus": "<path d=\"M5 12h14\"/><path d=\"M12 5v14\"/>", "mic": "<path d=\"M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z\"/><path d=\"M19 10v2a7 7 0 0 1-14 0v-2\"/><path d=\"M12 19v3\"/>", "send": "<path d=\"m5 12 7-7 7 7\"/><path d=\"M12 19V5\"/>", "stop": "<rect x=\"6\" y=\"6\" width=\"12\" height=\"12\" rx=\"2\"/>", "volume": "<path d=\"M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z\"/><path d=\"M16 9a5 5 0 0 1 0 6\"/><path d=\"M19.364 18.364a9 9 0 0 0 0-12.728\"/>", "mute": "<path d=\"M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z\"/><path d=\"M22 9l-6 6\"/><path d=\"M16 9l6 6\"/>", "wave": "<path d=\"M2 10v3\"/><path d=\"M6 6v11\"/><path d=\"M10 3v18\"/><path d=\"M14 8v7\"/><path d=\"M18 5v13\"/><path d=\"M22 10v3\"/>", "copy": "<rect width=\"14\" height=\"14\" x=\"8\" y=\"8\" rx=\"2\"/><path d=\"M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2\"/>", "check": "<path d=\"M20 6 9 17l-5-5\"/>", "trash": "<path d=\"M3 6h18\"/><path d=\"M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6\"/><path d=\"M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2\"/>", "file": "<path d=\"M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z\"/><path d=\"M14 2v4a2 2 0 0 0 2 2h4\"/>", "download": "<path d=\"M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4\"/><path d=\"M7 10l5 5 5-5\"/><path d=\"M12 15V3\"/>", "user": "<circle cx=\"12\" cy=\"8\" r=\"5\"/><path d=\"M20 21a8 8 0 0 0-16 0\"/>", "settings": "<path d=\"M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z\"/><circle cx=\"12\" cy=\"12\" r=\"3\"/>", "crown": "<path d=\"M11.562 3.266a.5.5 0 0 1 .876 0L15.39 8.87a1 1 0 0 0 1.516.294L21.183 5.5a.5.5 0 0 1 .798.519l-2.834 10.246a1 1 0 0 1-.956.734H5.81a1 1 0 0 1-.957-.734L2.02 6.02a.5.5 0 0 1 .798-.519l4.276 3.664a1 1 0 0 0 1.516-.294z\"/><path d=\"M5 21h14\"/>", "refresh": "<path d=\"M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8\"/><path d=\"M21 3v5h-5\"/><path d=\"M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16\"/><path d=\"M8 16H3v5\"/>", "power": "<path d=\"M12 2v10\"/><path d=\"M18.4 6.6a9 9 0 1 1-12.77.04\"/>", "phone": "<rect width=\"14\" height=\"20\" x=\"5\" y=\"2\" rx=\"2\"/><path d=\"M12 18h.01\"/>", "key": "<path d=\"m15.5 7.5 2.3 2.3a1 1 0 0 0 1.4 0l2.1-2.1a1 1 0 0 0 0-1.4L19 4\"/><path d=\"m21 2-9.6 9.6\"/><circle cx=\"7.5\" cy=\"15.5\" r=\"5.5\"/>", "ok": "<circle cx=\"12\" cy=\"12\" r=\"10\"/><path d=\"m9 12 2 2 4-4\"/>", "alert": "<path d=\"m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3\"/><path d=\"M12 9v4\"/><path d=\"M12 17h.01\"/>", "bell": "<path d=\"M10.268 21a2 2 0 0 0 3.464 0\"/><path d=\"M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326\"/>", "close": "<path d=\"M18 6 6 18\"/><path d=\"m6 6 12 12\"/>", "monitor": "<rect width=\"20\" height=\"14\" x=\"2\" y=\"3\" rx=\"2\"/><path d=\"M8 21h8\"/><path d=\"M12 17v4\"/>", "logout": "<path d=\"M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4\"/><path d=\"m16 17 5-5-5-5\"/><path d=\"M21 12H9\"/>", "unlink": "<path d=\"m18.84 12.25 1.72-1.71h-.02a5.004 5.004 0 0 0-.12-7.07 5.006 5.006 0 0 0-6.95 0l-1.72 1.71\"/><path d=\"m5.17 11.75-1.71 1.71a5.004 5.004 0 0 0 .12 7.07 5.006 5.006 0 0 0 6.95 0l1.71-1.71\"/><path d=\"M8 2v3\"/><path d=\"M2 8h3\"/><path d=\"M16 22v-3\"/><path d=\"M22 16h-3\"/>", "tool": "<path d=\"M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z\"/>", "image": "<rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\"/><circle cx=\"9\" cy=\"9\" r=\"2\"/><path d=\"m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21\"/>", "camera": "<path d=\"M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z\"/><circle cx=\"12\" cy=\"13\" r=\"3\"/>", "chevron": "<path d=\"m15 18-6-6 6-6\"/>"};
+const ICONS = {"live": "<path d=\"M3 7V5a2 2 0 0 1 2-2h2\"/><path d=\"M17 3h2a2 2 0 0 1 2 2v2\"/><path d=\"M21 17v2a2 2 0 0 1-2 2h-2\"/><path d=\"M7 21H5a2 2 0 0 1-2-2v-2\"/><circle cx=\"12\" cy=\"12\" r=\"1\"/><path d=\"M18.944 12.33a1 1 0 0 0 0-.66 7.5 7.5 0 0 0-13.888 0 1 1 0 0 0 0 .66 7.5 7.5 0 0 0 13.888 0\"/>", "switchcam": "<path d=\"M11 19H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h5\"/><path d=\"M13 5h7a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-5\"/><circle cx=\"12\" cy=\"12\" r=\"3\"/><path d=\"m18 22-3-3 3-3\"/><path d=\"m6 2 3 3-3 3\"/>", "folder": "<path d=\"M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z\"/>", "code": "<path d=\"m18 16 4-4-4-4\"/><path d=\"m6 8-4 4 4 4\"/><path d=\"m14.5 4-5 16\"/>", "back": "<path d=\"m12 19-7-7 7-7\"/><path d=\"M19 12H5\"/>", "chat": "<path d=\"M7.9 20A9 9 0 1 0 4 16.1L2 22Z\"/>", "menu": "<path d=\"M4 6h16\"/><path d=\"M4 12h16\"/><path d=\"M4 18h16\"/>", "edit": "<path d=\"M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7\"/><path d=\"M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.84a.5.5 0 0 1-.62-.62l.84-2.873a2 2 0 0 1 .506-.852z\"/>", "panel": "<rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\"/><path d=\"M9 3v18\"/>", "plus": "<path d=\"M5 12h14\"/><path d=\"M12 5v14\"/>", "mic": "<path d=\"M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z\"/><path d=\"M19 10v2a7 7 0 0 1-14 0v-2\"/><path d=\"M12 19v3\"/>", "send": "<path d=\"m5 12 7-7 7 7\"/><path d=\"M12 19V5\"/>", "stop": "<rect x=\"6\" y=\"6\" width=\"12\" height=\"12\" rx=\"2\"/>", "volume": "<path d=\"M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z\"/><path d=\"M16 9a5 5 0 0 1 0 6\"/><path d=\"M19.364 18.364a9 9 0 0 0 0-12.728\"/>", "mute": "<path d=\"M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z\"/><path d=\"M22 9l-6 6\"/><path d=\"M16 9l6 6\"/>", "wave": "<path d=\"M2 10v3\"/><path d=\"M6 6v11\"/><path d=\"M10 3v18\"/><path d=\"M14 8v7\"/><path d=\"M18 5v13\"/><path d=\"M22 10v3\"/>", "copy": "<rect width=\"14\" height=\"14\" x=\"8\" y=\"8\" rx=\"2\"/><path d=\"M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2\"/>", "check": "<path d=\"M20 6 9 17l-5-5\"/>", "trash": "<path d=\"M3 6h18\"/><path d=\"M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6\"/><path d=\"M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2\"/>", "file": "<path d=\"M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z\"/><path d=\"M14 2v4a2 2 0 0 0 2 2h4\"/>", "download": "<path d=\"M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4\"/><path d=\"M7 10l5 5 5-5\"/><path d=\"M12 15V3\"/>", "user": "<circle cx=\"12\" cy=\"8\" r=\"5\"/><path d=\"M20 21a8 8 0 0 0-16 0\"/>", "settings": "<path d=\"M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z\"/><circle cx=\"12\" cy=\"12\" r=\"3\"/>", "crown": "<path d=\"M11.562 3.266a.5.5 0 0 1 .876 0L15.39 8.87a1 1 0 0 0 1.516.294L21.183 5.5a.5.5 0 0 1 .798.519l-2.834 10.246a1 1 0 0 1-.956.734H5.81a1 1 0 0 1-.957-.734L2.02 6.02a.5.5 0 0 1 .798-.519l4.276 3.664a1 1 0 0 0 1.516-.294z\"/><path d=\"M5 21h14\"/>", "refresh": "<path d=\"M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8\"/><path d=\"M21 3v5h-5\"/><path d=\"M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16\"/><path d=\"M8 16H3v5\"/>", "power": "<path d=\"M12 2v10\"/><path d=\"M18.4 6.6a9 9 0 1 1-12.77.04\"/>", "phone": "<rect width=\"14\" height=\"20\" x=\"5\" y=\"2\" rx=\"2\"/><path d=\"M12 18h.01\"/>", "key": "<path d=\"m15.5 7.5 2.3 2.3a1 1 0 0 0 1.4 0l2.1-2.1a1 1 0 0 0 0-1.4L19 4\"/><path d=\"m21 2-9.6 9.6\"/><circle cx=\"7.5\" cy=\"15.5\" r=\"5.5\"/>", "ok": "<circle cx=\"12\" cy=\"12\" r=\"10\"/><path d=\"m9 12 2 2 4-4\"/>", "alert": "<path d=\"m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3\"/><path d=\"M12 9v4\"/><path d=\"M12 17h.01\"/>", "bell": "<path d=\"M10.268 21a2 2 0 0 0 3.464 0\"/><path d=\"M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326\"/>", "close": "<path d=\"M18 6 6 18\"/><path d=\"m6 6 12 12\"/>", "monitor": "<rect width=\"20\" height=\"14\" x=\"2\" y=\"3\" rx=\"2\"/><path d=\"M8 21h8\"/><path d=\"M12 17v4\"/>", "logout": "<path d=\"M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4\"/><path d=\"m16 17 5-5-5-5\"/><path d=\"M21 12H9\"/>", "unlink": "<path d=\"m18.84 12.25 1.72-1.71h-.02a5.004 5.004 0 0 0-.12-7.07 5.006 5.006 0 0 0-6.95 0l-1.72 1.71\"/><path d=\"m5.17 11.75-1.71 1.71a5.004 5.004 0 0 0 .12 7.07 5.006 5.006 0 0 0 6.95 0l1.71-1.71\"/><path d=\"M8 2v3\"/><path d=\"M2 8h3\"/><path d=\"M16 22v-3\"/><path d=\"M22 16h-3\"/>", "tool": "<path d=\"M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z\"/>", "image": "<rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\"/><circle cx=\"9\" cy=\"9\" r=\"2\"/><path d=\"m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21\"/>", "camera": "<path d=\"M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z\"/><circle cx=\"12\" cy=\"13\" r=\"3\"/>", "chevron": "<path d=\"m15 18-6-6 6-6\"/>"};
 const ic = (name) => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name] || ""}</svg>`;
 document.querySelectorAll("i[data-icon]").forEach(e => e.outerHTML = ic(e.dataset.icon));
 const log = $("log"), core = $("core"), stateEl = $("state");
@@ -734,6 +804,11 @@ async function send(text, viaVoice = false) {
   text = text.trim();
   if ((!text && !pending.length) || busy) return;
   if (!pending.length && LIVE_WORDS.test(text)) { input.value = ""; return openLive(); }
+  if (PANE?.type === "project") {                 // nouvelle conversation dans le projet affiché
+    const pid = PANE.id;
+    try { await api(`/api/projects/${pid}/new`, {}); } catch (e) { return addMessage("atlas", e.message, { error: true }); }
+    log.innerHTML = ""; closePane(); showCtx(pid); updateCompact();
+  }
   busy = true; lastWasVoice = viaVoice;
   setState("thinking", pending.length ? "Envoi des fichiers…" : "Réflexion…");
   try {
@@ -792,7 +867,8 @@ async function loadConversations() {
     if (g !== group) { group = g; list.insertAdjacentHTML("beforeend", `<div class="conv-group">${g}</div>`); }
     const el = document.createElement("div");
     el.className = "conv" + (c.id === current ? " active" : "");
-    el.innerHTML = `<span>${esc(c.title)}</span><button class="del" title="Supprimer">${ic("trash")}</button>`;
+    const pn = c.project && PROJ_NAMES[c.project];
+    el.innerHTML = `<span>${esc(c.title)}</span>${pn ? `<small class="ptag" title="${esc(pn)}">${esc(pn)}</small>` : ""}<button class="del" title="Supprimer">${ic("trash")}</button>`;
     el.onclick = () => openConversation(c.id);
     el.querySelector(".del").onclick = async (e) => {
       e.stopPropagation();
@@ -807,6 +883,8 @@ async function loadConversations() {
 let shownId = "", shownUpdated = 0, lastListSig = "";
 function showConversation(conv) {
   finishTyping?.();
+  closePane();
+  showCtx(conv.project);
   shownId = conv.id || ""; shownUpdated = conv.updated || Date.now() / 1000;
   log.innerHTML = "";
   for (const m of conv.messages) addMessage(m.role === "user" ? "user" : "atlas", m.text, m);
@@ -818,9 +896,149 @@ async function openConversation(id) {
   loadConversations();
   if (window.innerWidth <= 900) $("sidebar").classList.add("hidden");
 }
+// ---------- Projets et Atlas Code ----------
+let PANE = null, PROJ_NAMES = {}, PROJ_KIND = {};
+async function loadProjectNames() {
+  try {
+    const [a, b] = await Promise.all([api("/api/projects?kind=chat"), ME?.role === "admin" ? api("/api/projects?kind=code") : []]);
+    PROJ_NAMES = {}; PROJ_KIND = {};
+    for (const p of [...a, ...b]) { PROJ_NAMES[p.id] = p.name; PROJ_KIND[p.id] = p.kind; }
+  } catch {}
+}
+function openPane(state) {
+  PANE = state;
+  $("main").classList.add("paned");
+  $("main").classList.toggle("list", state.type !== "project");
+  $("nav-projects").classList.toggle("active", state.kind === "chat");
+  $("nav-code").classList.toggle("active", state.kind === "code");
+  if (window.innerWidth <= 900) $("sidebar").classList.add("hidden");
+}
+function closePane() {
+  PANE = null;
+  $("main").classList.remove("paned", "list");
+  $("nav-projects").classList.remove("active"); $("nav-code").classList.remove("active");
+  $("pane").innerHTML = "";
+}
+function showCtx(pid) {
+  const bar = $("ctx-bar");
+  if (!pid || !PROJ_NAMES[pid]) { bar.classList.remove("on"); bar.innerHTML = ""; return; }
+  const code = PROJ_KIND[pid] === "code";
+  bar.innerHTML = `<button title="Ouvrir le projet">${ic(code ? "code" : "folder")} ${code ? "Atlas Code" : "Projet"} · ${esc(PROJ_NAMES[pid])}</button>`;
+  bar.querySelector("button").onclick = () => showProject(pid);
+  bar.classList.add("on");
+}
+const KIND_TEXT = {
+  chat: { title: "Projets", icon: "folder", sub: "Range tes conversations par sujet. Chaque projet a ses instructions et ses fichiers : Atlas s'en sert dans toutes les conversations du projet.",
+          neu: "Nouveau projet", empty: "Aucun projet pour l'instant. Crée-en un pour tes cours, ton travail, un passe-temps…",
+          ph: "Nom du projet (ex : Cours de maths)", iph: "Instructions pour Atlas dans ce projet (facultatif) — ex : « Explique simplement, avec des exemples, comme un prof patient. »" },
+  code: { title: "Atlas Code", icon: "code", sub: "Atlas écrit de vrais programmes sur ton PC : il crée les fichiers, les lance et corrige les erreurs. Chaque projet de code a son propre dossier.",
+          neu: "Nouveau projet de code", empty: "Aucun projet de code. Crée-en un, puis demande par exemple « Fais-moi un jeu du serpent en Python ».",
+          ph: "Nom du projet (ex : Jeu du serpent)", iph: "Ce que tu veux créer, ou des consignes (facultatif) — ex : « Programme en Python, avec une interface simple. »" },
+};
+async function showProjects(kind) {
+  if (busy) return;
+  const t = KIND_TEXT[kind];
+  openPane({ type: "list", kind });
+  const pane = $("pane");
+  pane.innerHTML = `<div class="pane-in"><div class="pane-head"><h2>${ic(t.icon)} ${t.title}</h2>
+    <button class="pbtn primary" id="p-new">${ic("plus")} ${t.neu}</button></div><p class="pane-sub">${t.sub}</p>
+    <div id="p-form"></div><div id="p-grid" class="pgrid"></div></div>`;
+  $("p-new").onclick = () => newProjectForm(kind);
+  const list = await api("/api/projects?kind=" + kind);
+  const grid = $("p-grid");
+  if (!list.length) { grid.outerHTML = `<div class="pempty">${t.empty}</div>`; return; }
+  for (const p of list) {
+    const card = document.createElement("div"); card.className = "pcard";
+    const bits = [`${p.conversations} conversation${p.conversations > 1 ? "s" : ""}`];
+    if (p.files) bits.push(`${p.files} fichier${p.files > 1 ? "s" : ""}`);
+    card.innerHTML = `<b>${ic(t.icon)} ${esc(p.name)}</b><p>${esc(p.instructions || (kind === "code" ? p.folder : "Pas d'instructions"))}</p>
+      <small>${bits.join(" · ")} · modifié ${dayGroup(p.updated).toLowerCase()}</small>`;
+    card.onclick = () => showProject(p.id);
+    grid.appendChild(card);
+  }
+}
+function newProjectForm(kind) {
+  const t = KIND_TEXT[kind];
+  $("p-form").innerHTML = `<div class="pform"><input id="pf-name" placeholder="${esc(t.ph)}" maxlength="80">
+    <textarea id="pf-ins" rows="3" placeholder="${esc(t.iph)}"></textarea>
+    <div class="row"><button class="pbtn" id="pf-cancel">Annuler</button><button class="pbtn primary" id="pf-ok">Créer</button></div></div>`;
+  $("pf-name").focus();
+  $("pf-cancel").onclick = () => $("p-form").innerHTML = "";
+  $("pf-ok").onclick = async () => {
+    const name = $("pf-name").value.trim();
+    if (!name) return $("pf-name").focus();
+    const p = await api("/api/projects", { name, instructions: $("pf-ins").value, kind });
+    await loadProjectNames();
+    showProject(p.id);
+  };
+}
+async function showProject(pid) {
+  if (busy) return;
+  let p;
+  try { p = await api("/api/projects/" + pid); } catch (e) { return addMessage("atlas", "Projet introuvable.", { error: true }); }
+  const code = p.kind === "code", t = KIND_TEXT[p.kind];
+  openPane({ type: "project", kind: p.kind, id: pid });
+  $("main").classList.remove("empty");
+  const convs = p.conversations.map(c => `<div class="pconv" data-id="${c.id}">${ic("chat")}<span>${esc(c.title)}</span><small>${dayGroup(c.updated)}</small></div>`).join("");
+  const files = p.files.map(f => `<div class="pfile">${ic(f.kind === "image" ? "image" : "file")}<span title="${esc(f.name)}">${esc(f.name)}</span><button data-f="${esc(f.name)}" title="Retirer">${ic("trash")}</button></div>`).join("");
+  $("pane").innerHTML = `<div class="pane-in">
+    <button class="back" id="p-back">${ic("back")} ${t.title}</button>
+    <div class="pane-head"><h2>${ic(t.icon)} <span id="p-name">${esc(p.name)}</span></h2>
+      <button class="pbtn" id="p-rename" title="Renommer">${ic("edit")}</button></div>
+    <div class="pcols">
+      <div>
+        <p class="phint">${code ? "Écris ci-dessous ce que tu veux qu'Atlas programme : une nouvelle conversation de code démarre dans ce projet." : "Écris ci-dessous pour démarrer une conversation dans ce projet."}</p>
+        <div class="pconvs">${convs || `<div class="pempty">Pas encore de conversation dans ce projet.</div>`}</div>
+      </div>
+      <div class="pside">
+        ${code ? `<h4>Dossier sur le PC</h4><div class="pfolder">${esc(p.folder)}</div><button class="pbtn" id="p-folder">${ic("folder")} Ouvrir le dossier</button>` : ""}
+        <h4>Instructions</h4>
+        <textarea id="p-ins" rows="5" placeholder="${esc(t.iph)}">${esc(p.instructions || "")}</textarea>
+        <button class="pbtn" id="p-save">Enregistrer les instructions</button>
+        <h4>Fichiers <button id="p-add" title="Ajouter des fichiers">${ic("plus")}</button></h4>
+        ${files || `<div class="phint">Ajoute des documents (cours, notes, PDF…) : Atlas les connaîtra dans tout le projet.</div>`}
+        <input type="file" id="p-file" multiple hidden>
+        <button class="pbtn danger" id="p-del">${ic("trash")} Supprimer le projet</button>
+      </div>
+    </div></div>`;
+  $("p-back").onclick = () => showProjects(p.kind);
+  $("pane").querySelectorAll(".pconv").forEach(el => el.onclick = () => openConversation(el.dataset.id));
+  $("p-rename").onclick = async () => {
+    const n = prompt("Nouveau nom du projet :", p.name);
+    if (!n || !n.trim()) return;
+    await api("/api/projects/" + pid, { name: n }, "PUT"); await loadProjectNames(); showProject(pid); loadConversations();
+  };
+  $("p-save").onclick = async () => {
+    await api("/api/projects/" + pid, { instructions: $("p-ins").value }, "PUT");
+    $("p-save").textContent = "Enregistré ✓"; setTimeout(() => $("p-save") && ($("p-save").textContent = "Enregistrer les instructions"), 1500);
+  };
+  $("p-add").onclick = () => $("p-file").click();
+  $("p-file").onchange = async () => {
+    for (const f of $("p-file").files) {
+      const fd = new FormData(); fd.append("file", f);
+      try { await api(`/api/projects/${pid}/files`, fd); } catch (e) { alert(`« ${f.name} » : ${e.message}`); }
+    }
+    showProject(pid);
+  };
+  $("pane").querySelectorAll(".pfile button").forEach(b => b.onclick = async () => {
+    await api(`/api/projects/${pid}/files/${encodeURIComponent(b.dataset.f)}`, undefined, "DELETE"); showProject(pid);
+  });
+  if (code) $("p-folder").onclick = () => api(`/api/projects/${pid}/open-folder`, {});
+  $("p-del").onclick = async () => {
+    if (!confirm(`Supprimer le projet « ${p.name} » et toutes ses conversations ?` + (code ? "\n(Le dossier de code sur ton PC est gardé.)" : ""))) return;
+    await api("/api/projects/" + pid, undefined, "DELETE");
+    await loadProjectNames(); loadConversations(); showProjects(p.kind);
+  };
+  input.placeholder = code ? "Décris ce qu'Atlas doit programmer…" : `Écris à Atlas dans « ${p.name} »…`;
+  input.focus();
+}
+$("nav-projects").onclick = () => showProjects("chat");
+$("nav-code").onclick = () => showProjects("code");
+
 $("new-conv").onclick = async () => {
   if (busy) return;
   await api("/api/conversations/new", {});
+  input.placeholder = "Écris à Atlas…";
   showConversation({ messages: [] }); loadConversations();
   if (window.innerWidth <= 900) $("sidebar").classList.add("hidden");
   input.focus();
@@ -1010,7 +1228,7 @@ async function pollSync() {
     const { current, current_updated, items } = await api("/api/conversations");
     const sig = JSON.stringify(items.map(i => [i.id, i.updated]));
     if (sig !== lastListSig) { lastListSig = sig; loadConversations(); }
-    if (current === shownId && current_updated > shownUpdated + 1 && !busy)
+    if (!PANE && current === shownId && current_updated > shownUpdated + 1 && !busy)
       showConversation(await api("/api/conversations/current"));
   } catch {}
 }
@@ -1027,6 +1245,8 @@ async function start() {
     $("login").style.display = "none";
     if (started) return;
     started = true;
+    $("nav-code").style.display = ME.role === "admin" ? "" : "none";
+    await loadProjectNames();
     showConversation(await api("/api/conversations/current"));
     const welcome = localStorage.getItem("atlas_welcome");
     if (welcome !== null) {

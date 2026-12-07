@@ -136,19 +136,26 @@ def run_tool(name: str, args: dict) -> ToolOutput:
 
 def describe_call(name: str, args: dict) -> str:
     """Phrase lisible pour la fenêtre de confirmation."""
-    args_txt = ", ".join(f"{k} = {v}" for k, v in (args or {}).items())
+    def short(v):
+        v = str(v).replace("\n", " ")
+        return v if len(v) <= 80 else v[:77] + "…"
+    args_txt = ", ".join(f"{k} = {short(v)}" for k, v in (args or {}).items())
     return f"{name}({args_txt})"
 
 
-def claude_tools(role: str = "admin") -> list[dict]:
+def _offered(name: str, role: str, code: bool) -> bool:
+    return allowed(name, role) and (code or not name.startswith("code_"))
+
+
+def claude_tools(role: str = "admin", code: bool = False) -> list[dict]:
     return [{"name": t.name, "description": t.description, "input_schema": t.schema}
-            for t in TOOLS.values() if allowed(t.name, role)]
+            for t in TOOLS.values() if _offered(t.name, role, code)]
 
 
-def ollama_tools(role: str = "admin") -> list[dict]:
+def ollama_tools(role: str = "admin", code: bool = False) -> list[dict]:
     return [{"type": "function",
              "function": {"name": t.name, "description": t.description, "parameters": t.schema}}
-            for t in TOOLS.values() if allowed(t.name, role)]
+            for t in TOOLS.values() if _offered(t.name, role, code)]
 
 
 # --------------------------------------------------------------------------- #
@@ -441,3 +448,100 @@ def run_command(command: str):
                          encoding="utf-8", errors="replace")
     result = (out.stdout + out.stderr).strip() or "(aucune sortie)"
     return result[:8000]
+
+
+# --------------------------------------------------------------------------- #
+#  Atlas Code : travailler dans le dossier d'un projet de code
+#  (outils proposés à l'IA uniquement dans une conversation Atlas Code)
+# --------------------------------------------------------------------------- #
+CODE_TOOLS = {"code_list", "code_read", "code_write", "code_edit", "code_run"}
+_SKIP = {".git", "node_modules", "__pycache__", ".venv", "venv", ".idea", ".vscode", "dist", "build"}
+
+
+def _workspace() -> Path:
+    ws = CURRENT.get("workspace")
+    if not ws:
+        raise ValueError("pas de dossier Atlas Code ouvert")
+    return Path(ws)
+
+
+def _in_workspace(path: str) -> Path:
+    root = _workspace().resolve()
+    p = (root / (path or ".")).resolve()
+    if p != root and root not in p.parents:
+        raise ValueError("ce chemin sort du dossier du projet")
+    return p
+
+
+@tool("code_list", "Atlas Code : liste les fichiers du dossier du projet (ou d'un sous-dossier).",
+      {"path": {"type": "string", "description": "Sous-dossier, vide pour tout le projet"}})
+def code_list(path: str = ""):
+    base = _in_workspace(path)
+    root = _workspace().resolve()
+    lines = []
+    for p in sorted(base.rglob("*")):
+        if any(part in _SKIP for part in p.relative_to(root).parts):
+            continue
+        rel = p.relative_to(root).as_posix()
+        lines.append(rel + ("/" if p.is_dir() else f"  ({p.stat().st_size} o)"))
+        if len(lines) >= 400:
+            lines.append("… (liste coupée)")
+            break
+    return "\n".join(lines) or "(dossier vide)"
+
+
+@tool("code_read", "Atlas Code : lit un fichier du projet (avec numéros de ligne).",
+      {"path": {"type": "string"}}, required=("path",))
+def code_read(path: str):
+    p = _in_workspace(path)
+    text = p.read_text(encoding="utf-8", errors="replace")
+    lines = text.splitlines()
+    out = "\n".join(f"{i + 1:>4}  {l}" for i, l in enumerate(lines[:2000]))
+    return out + ("\n… (fichier coupé à 2000 lignes)" if len(lines) > 2000 else "") or "(fichier vide)"
+
+
+@tool("code_write", "Atlas Code : crée ou remplace entièrement un fichier du projet.",
+      {"path": {"type": "string"}, "content": {"type": "string"}}, required=("path", "content"))
+def code_write(path: str, content: str):
+    p = _in_workspace(path)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    existed = p.exists()
+    p.write_text(content, encoding="utf-8", newline="\n")
+    return f"{'Modifié' if existed else 'Créé'} : {path} ({len(content.splitlines())} lignes)"
+
+
+@tool("code_edit", "Atlas Code : remplace un passage exact d'un fichier par un nouveau texte "
+      "(old_text doit apparaître une seule fois).",
+      {"path": {"type": "string"}, "old_text": {"type": "string"}, "new_text": {"type": "string"}},
+      required=("path", "old_text", "new_text"))
+def code_edit(path: str, old_text: str, new_text: str):
+    p = _in_workspace(path)
+    text = p.read_text(encoding="utf-8")
+    n = text.count(old_text)
+    if n != 1:
+        return f"Erreur : le passage apparaît {n} fois dans {path} (il doit apparaître exactement une fois)."
+    p.write_text(text.replace(old_text, new_text), encoding="utf-8", newline="\n")
+    return f"Modifié : {path}"
+
+
+@tool("code_run", "Atlas Code : lance une commande dans le dossier du projet (python main.py, pip install …, "
+      "npm test…) et renvoie la sortie. background=true pour un programme qui reste ouvert (jeu, fenêtre, serveur).",
+      {"command": {"type": "string"}, "background": {"type": "boolean"}}, required=("command",))
+def code_run(command: str, background: bool = False):
+    cwd = _workspace()
+    shell = ["powershell", "-NoProfile", "-Command", command] if IS_WINDOWS else ["bash", "-c", command]
+    if background:
+        flags = getattr(subprocess, "CREATE_NEW_CONSOLE", 0)
+        subprocess.Popen(shell, cwd=str(cwd), creationflags=flags)
+        return "Programme lancé (il tourne dans sa propre fenêtre)."
+    try:
+        out = subprocess.run(shell, cwd=str(cwd), capture_output=True, text=True, timeout=120,
+                             encoding="utf-8", errors="replace",
+                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    except subprocess.TimeoutExpired:
+        return "Arrêté au bout de 2 minutes (programme trop long ou qui attend quelque chose). " \
+               "S'il doit rester ouvert, relance-le avec background=true."
+    result = (out.stdout + out.stderr).strip() or "(aucune sortie)"
+    if len(result) > 12000:
+        result = result[:4000] + "\n…\n" + result[-8000:]
+    return f"Code de sortie : {out.returncode}\n{result}"
