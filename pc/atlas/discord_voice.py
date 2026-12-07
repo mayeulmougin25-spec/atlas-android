@@ -70,6 +70,89 @@ def activate():
     vsm.davey = davey
     vsm.has_dave = True
     gw.davey = davey
+    _patch_dave_transitions()
+    _patch_decoder()
+
+
+_patched = set()
+
+
+def _patch_dave_transitions():
+    """discord.py 2.7.1 traite les messages de chiffrement (DAVE) mais n'active jamais les nouvelles clés :
+    avec davey 0.2, il faut appeler prepare_transition puis execute_transition. Sans ça, la session reste
+    « pas prête » pour toujours et Atlas ne peut rien déchiffrer de ce qu'il entend."""
+    if "dave" in _patched:
+        return
+    import struct
+    import discord.gateway as gw
+    import discord.voice_state as vsm
+    WS = gw.DiscordVoiceWebSocket
+    orig_bin = WS.received_binary_message
+    orig_msg = WS.received_message
+    orig_exec = vsm.VoiceConnectionState._execute_transition
+
+    async def received_binary_message(self, msg: bytes) -> None:
+        state = self._connection
+        sess = state.dave_session
+        op = msg[2]
+        if sess is None or op not in (WS.MLS_ANNOUNCE_COMMIT_TRANSITION, WS.MLS_WELCOME):
+            return await orig_bin(self, msg)
+        self.seq_ack = struct.unpack_from(">H", msg, 0)[0]
+        tid = struct.unpack_from(">H", msg, 3)[0]
+        try:
+            if op == WS.MLS_WELCOME:
+                sess.process_welcome(msg[5:])
+                prepare = True
+            else:
+                prepare = sess.process_commit(msg[5:]) is not False
+            if prepare:
+                sess.prepare_transition(tid, state.dave_protocol_version)
+            if tid == 0:
+                sess.execute_transition(0)
+            else:
+                state.dave_pending_transitions[tid] = state.dave_protocol_version
+                await self.send_transition_ready(tid)
+        except Exception:
+            await state._recover_from_invalid_commit(tid)
+
+    async def received_message(self, msg) -> None:
+        if msg.get("op") == WS.DAVE_PREPARE_TRANSITION and self._connection.dave_session is not None:
+            d = msg.get("d") or {}
+            try:
+                self._connection.dave_session.prepare_transition(int(d["transition_id"]), int(d["protocol_version"]))
+            except Exception:
+                pass
+        return await orig_msg(self, msg)
+
+    async def _execute_transition(self, transition_id: int) -> None:
+        if self.dave_session is not None:
+            try:
+                self.dave_session.execute_transition(transition_id)
+            except Exception:
+                pass
+        return await orig_exec(self, transition_id)
+
+    WS.received_binary_message = received_binary_message
+    WS.received_message = received_message
+    vsm.VoiceConnectionState._execute_transition = _execute_transition
+    _patched.add("dave")
+
+
+def _patch_decoder():
+    """Un paquet illisible ne doit pas arrêter toute l'écoute : on le remplace par 20 ms de silence."""
+    if "decoder" in _patched:
+        return
+    import discord.opus
+    from discord.ext.voice_recv import opus as vro
+    orig = vro.PacketDecoder._decode_packet
+
+    def _decode_packet(self, packet):
+        try:
+            return orig(self, packet)
+        except discord.opus.OpusError:
+            return packet, b"\x00" * 3840
+    vro.PacketDecoder._decode_packet = _decode_packet
+    _patched.add("decoder")
 
 
 async def _ears_ready(notify) -> bool:
@@ -124,7 +207,8 @@ def dave_decryptor(vc, decrypt_rtp, stats: dict | None = None):
         sess = getattr(getattr(vc, "_connection", None), "dave_session", None)
         if not sess or not getattr(sess, "ready", False):
             st["dave_off"] += 1
-            return data
+            # Encore chiffré alors que les clés ne sont pas prêtes : illisible, on met du silence
+            return OPUS_SILENCE if (sess and data.endswith(DAVE_MARKER)) else data
         uid = vc._get_id_from_ssrc(packet.ssrc)
         if uid is None:
             st["unknown_ssrc"] += 1
