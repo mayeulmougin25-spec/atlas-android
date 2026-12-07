@@ -59,6 +59,10 @@ class MainActivity : Activity() {
     private lateinit var mic: Button
     private lateinit var pendingBar: LinearLayout
     private lateinit var pendingScroll: android.widget.HorizontalScrollView
+    private lateinit var drawer: LinearLayout
+    private lateinit var drawerList: LinearLayout
+    private lateinit var scrim: View
+    private var drawerOpen = false
     /** Photos et fichiers prêts à partir avec le prochain message. */
     private val pending = mutableListOf<Picked>()
     private var cameraUri: Uri? = null
@@ -131,55 +135,43 @@ class MainActivity : Activity() {
     // ===================================================================== //
 
     private fun buildUi() {
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundColor(BG)
-            fitsSystemWindows = true
-        }
+        // Tout l'écran : la conversation, et par-dessus le panneau des conversations (☰)
+        val frame = FrameLayout(this).apply { setBackgroundColor(BG); fitsSystemWindows = true }
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        frame.addView(root, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
 
-        // En-tête
+        // En-tête : ☰  ATLAS AI (+ état)  ✎
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(18), dp(14), dp(10), dp(10))
+            setPadding(dp(6), dp(8), dp(6), dp(6))
         }
-        // Emblème du logo dans un rond blanc
-        val badge = FrameLayout(this).apply {
-            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.WHITE) }
-            addView(ImageView(context).apply {
-                setImageResource(R.drawable.atlas_emblem)
-                scaleType = ImageView.ScaleType.FIT_CENTER
-            }, FrameLayout.LayoutParams(dp(34), dp(34), Gravity.CENTER))
-        }
-        header.addView(badge, LinearLayout.LayoutParams(dp(42), dp(42)).apply { setMargins(0, 0, dp(12), 0) })
+        header.addView(iconButton("☰", 22f) { openDrawer(true) })
         val title = TextView(this).apply {
             text = SpannableString("ATLAS AI").apply {
                 setSpan(ForegroundColorSpan(RED), 6, 8, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             }
-            setTextColor(CYAN); textSize = 17f; maxLines = 1
+            setTextColor(CYAN); textSize = 16f; maxLines = 1
             letterSpacing = 0.18f; typeface = Typeface.DEFAULT_BOLD
         }
         stateView = TextView(this).apply {
             setTextColor(MUTED); textSize = 12f; maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
         }
-        val historyBtn = smallButton("☰") { showHistory() }
-        val pcBtn = smallButton("💻") { showPcPower() }
-        val reset = smallButton("+") { AtlasSession.reset() }
-        val settings = smallButton("⚙") { startActivity(Intent(this, SettingsActivity::class.java)) }
         val titles = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
+            setPadding(dp(6), 0, 0, 0)
             addView(title); addView(stateView)
         }
         header.addView(titles, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-        header.addView(pcBtn); header.addView(historyBtn); header.addView(reset); header.addView(settings)
+        header.addView(iconButton("✎", 20f) { newConversation() })
         root.addView(header)
 
         // Conversation
         scroll = ScrollView(this).apply { isFillViewport = true }
         log = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(12), dp(8), dp(12), dp(12))
+            setPadding(dp(16), dp(4), dp(16), dp(12))
         }
         scroll.addView(log)
         root.addView(scroll, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
@@ -187,60 +179,211 @@ class MainActivity : Activity() {
         // Pièces jointes en attente
         pendingBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            setPadding(dp(10), dp(4), dp(10), 0)
+            setPadding(dp(14), dp(4), dp(14), 0)
         }
         pendingScroll = android.widget.HorizontalScrollView(this).apply {
             addView(pendingBar); visibility = View.GONE; isHorizontalScrollBarEnabled = false
         }
         root.addView(pendingScroll, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
 
-        // Barre de saisie
-        val bar = LinearLayout(this).apply {
+        // Boîte de saisie arrondie : le texte en haut, les boutons en dessous
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = rounded(PANEL, Color.parseColor("#3838BDF8"), 26)
+            setPadding(dp(6), dp(4), dp(6), dp(6))
+        }
+        input = EditText(this).apply {
+            hint = "Écris à Atlas…"; setHintTextColor(MUTED); setTextColor(TEXT); textSize = 16f
+            background = null
+            setPadding(dp(12), dp(10), dp(12), dp(4))
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+            maxLines = 6
+        }
+        box.addView(input, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        val tools = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(10), dp(8), dp(10), dp(10))
         }
+        tools.addView(iconButton("＋", 22f) { chooseAttachment() })
+        tools.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
         mic = Button(this).apply {
-            text = "🎙"; textSize = 20f; setTextColor(CYAN)
-            background = rounded(PANEL, CYAN, 28)
+            text = "🎙"; textSize = 18f; setTextColor(TEXT); background = null
+            setPadding(0, 0, 0, 0)
             setOnClickListener {
                 if (AtlasSession.state == State.LISTENING || AtlasSession.state == State.SPEAKING) AtlasSession.stopAll()
                 else if (hasMic()) AtlasSession.startListening() else askMic()
             }
         }
-        input = EditText(this).apply {
-            hint = "Écris à Atlas…"; setHintTextColor(MUTED); setTextColor(TEXT)
-            background = rounded(PANEL, Color.parseColor("#33A5DBF8"), 14)
-            setPadding(dp(14), dp(12), dp(14), dp(12))
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
-            imeOptions = EditorInfo.IME_ACTION_SEND
-            setOnEditorActionListener { _, _, _ -> submit(); true }
-        }
+        tools.addView(mic, LinearLayout.LayoutParams(dp(42), dp(42)).apply { setMargins(0, 0, dp(6), 0) })
         val send = Button(this).apply {
-            text = "➤"; textSize = 18f; setTextColor(BG)
-            background = rounded(CYAN, null, 28)
+            text = "↑"; textSize = 20f; setTextColor(BG); typeface = Typeface.DEFAULT_BOLD
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(CYAN) }
+            setPadding(0, 0, 0, 0)
             setOnClickListener { submit() }
         }
-        val attach = Button(this).apply {
-            text = "📎"; textSize = 18f; setTextColor(TEXT)
-            background = rounded(PANEL, Color.parseColor("#33A5DBF8"), 24)
-            setOnClickListener { chooseAttachment() }
-        }
-        bar.addView(mic, LinearLayout.LayoutParams(dp(52), dp(52)))
-        bar.addView(attach, LinearLayout.LayoutParams(dp(44), dp(44)).apply { setMargins(dp(6), 0, 0, 0) })
-        bar.addView(input, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { setMargins(dp(6), 0, dp(6), 0) })
-        bar.addView(send, LinearLayout.LayoutParams(dp(52), dp(52)))
-        root.addView(bar)
+        tools.addView(send, LinearLayout.LayoutParams(dp(40), dp(40)))
+        box.addView(tools, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        root.addView(box, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { setMargins(dp(10), dp(4), dp(10), dp(10)) })
 
-        setContentView(root)
+        // Panneau des conversations (s'ouvre avec ☰, comme Claude / ChatGPT)
+        scrim = View(this).apply {
+            setBackgroundColor(Color.parseColor("#99000000")); visibility = View.GONE
+            setOnClickListener { openDrawer(false) }
+        }
+        frame.addView(scrim, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        drawer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(BG)
+            visibility = View.GONE
+            isClickable = true
+        }
+        val width = minOf(dp(310), (resources.displayMetrics.widthPixels * 0.84).toInt())
+        frame.addView(drawer, FrameLayout.LayoutParams(width, MATCH_PARENT, Gravity.START))
+        buildDrawer()
+
+        setContentView(frame)
     }
 
-    private fun smallButton(label: String, onClick: () -> Unit) = Button(this).apply {
-        text = label; textSize = 18f; setTextColor(TEXT)
-        background = rounded(PANEL, Color.parseColor("#33A5DBF8"), 10)
-        layoutParams = LinearLayout.LayoutParams(dp(40), dp(40)).apply { setMargins(dp(4), 0, 0, 0) }
+    private fun iconButton(label: String, size: Float, onClick: () -> Unit) = Button(this).apply {
+        text = label; textSize = size; setTextColor(TEXT); background = null
         setPadding(0, 0, 0, 0)
+        layoutParams = LinearLayout.LayoutParams(dp(46), dp(46))
         setOnClickListener { onClick() }
+    }
+
+    private fun emblem(size: Int) = FrameLayout(this).apply {
+        background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.WHITE) }
+        addView(ImageView(context).apply {
+            setImageResource(R.drawable.atlas_emblem)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+        }, FrameLayout.LayoutParams((size * 0.82).toInt(), (size * 0.82).toInt(), Gravity.CENTER))
+    }
+
+    private fun newConversation() {
+        if (AtlasSession.state == State.THINKING) {
+            Toast.makeText(this, "Attends qu'Atlas ait fini de répondre.", Toast.LENGTH_SHORT).show(); return
+        }
+        AtlasSession.reset(); openDrawer(false)
+    }
+
+    // ===================================================================== //
+    //  Panneau des conversations
+    // ===================================================================== //
+    private fun buildDrawer() {
+        drawer.removeAllViews()
+        val top = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(16), dp(16), dp(8), dp(8))
+        }
+        top.addView(emblem(dp(36)), LinearLayout.LayoutParams(dp(36), dp(36)).apply { setMargins(0, 0, dp(12), 0) })
+        top.addView(TextView(this).apply {
+            text = SpannableString("ATLAS AI").apply { setSpan(ForegroundColorSpan(RED), 6, 8, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) }
+            setTextColor(CYAN); textSize = 16f; letterSpacing = 0.2f; typeface = Typeface.DEFAULT_BOLD
+        }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        drawer.addView(top)
+
+        drawer.addView(drawerItem("＋", "Nouvelle conversation", highlight = true) { newConversation() })
+
+        drawerList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(8), 0, dp(8), dp(8)) }
+        drawer.addView(ScrollView(this).apply { addView(drawerList) }, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+
+        drawer.addView(View(this).apply { setBackgroundColor(Color.parseColor("#3838BDF8")) }, LinearLayout.LayoutParams(MATCH_PARENT, dp(1)))
+        drawer.addView(drawerItem("💻", "Atlas sur le PC") { openDrawer(false); showPcPower() })
+        val name = AtlasSession.prefs.userName.ifBlank { "Mon profil" }
+        drawer.addView(drawerItem("⚙", "$name · Réglages") {
+            openDrawer(false); startActivity(Intent(this, SettingsActivity::class.java))
+        })
+    }
+
+    private fun drawerItem(icon: String, label: String, highlight: Boolean = false, onClick: () -> Unit) = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+        setPadding(dp(16), dp(12), dp(16), dp(12))
+        addView(TextView(context).apply {
+            text = icon; textSize = 16f; gravity = Gravity.CENTER
+            setTextColor(if (highlight) CYAN else TEXT)
+            if (highlight) background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.parseColor("#2938BDF8")) }
+        }, LinearLayout.LayoutParams(dp(28), dp(28)).apply { setMargins(0, 0, dp(14), 0) })
+        addView(TextView(context).apply { text = label; setTextColor(TEXT); textSize = 15f; maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END })
+        setOnClickListener { onClick() }
+    }
+
+    private fun dayGroup(t: Long): String {
+        val day = 86_400_000L
+        val cal = java.util.Calendar.getInstance().apply {
+            set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0)
+            set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
+        }
+        val today = cal.timeInMillis
+        return when {
+            t >= today -> "Aujourd'hui"
+            t >= today - day -> "Hier"
+            t >= today - 6 * day -> "Cette semaine"
+            t >= today - 30 * day -> "Ce mois-ci"
+            else -> "Plus ancien"
+        }
+    }
+
+    private fun fillDrawerList() {
+        drawerList.removeAllViews()
+        val list = AtlasSession.history.list()
+        if (list.isEmpty()) drawerList.addView(TextView(this).apply {
+            text = "Tes conversations apparaîtront ici."; setTextColor(MUTED); textSize = 13f
+            setPadding(dp(10), dp(16), dp(10), dp(8))
+        })
+        var group = ""
+        for (c in list) {
+            val g = dayGroup(c.updated)
+            if (g != group) {
+                group = g
+                drawerList.addView(TextView(this).apply {
+                    text = g; setTextColor(MUTED); textSize = 12f
+                    setPadding(dp(10), dp(16), dp(10), dp(4))
+                })
+            }
+            val active = c.id == AtlasSession.currentId
+            drawerList.addView(TextView(this).apply {
+                text = c.title.ifBlank { "Conversation" }; setTextColor(TEXT); textSize = 15f
+                maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
+                setPadding(dp(10), dp(10), dp(10), dp(10))
+                if (active) background = rounded(Color.parseColor("#2938BDF8"), null, 10)
+                setOnClickListener {
+                    if (AtlasSession.state == State.THINKING) {
+                        Toast.makeText(this@MainActivity, "Attends qu'Atlas ait fini de répondre.", Toast.LENGTH_SHORT).show()
+                    } else { AtlasSession.open(c.id); openDrawer(false) }
+                }
+                setOnLongClickListener {
+                    AlertDialog.Builder(this@MainActivity)
+                        .setMessage("Supprimer « ${c.title.take(40)} » ?")
+                        .setPositiveButton("Supprimer") { _, _ -> AtlasSession.deleteConversation(c.id); fillDrawerList() }
+                        .setNegativeButton("Annuler", null).show()
+                    true
+                }
+            }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        }
+    }
+
+    private fun openDrawer(open: Boolean) {
+        if (open == drawerOpen) return
+        drawerOpen = open
+        if (open) {
+            buildDrawer(); fillDrawerList()
+            (getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager)
+                .hideSoftInputFromWindow(input.windowToken, 0)
+            drawer.visibility = View.VISIBLE; scrim.visibility = View.VISIBLE
+            drawer.translationX = -drawer.width.toFloat().coerceAtLeast(dp(300).toFloat())
+            drawer.animate().translationX(0f).setDuration(200).start()
+            scrim.alpha = 0f; scrim.animate().alpha(1f).setDuration(200).start()
+        } else {
+            drawer.animate().translationX(-drawer.width.toFloat()).setDuration(180)
+                .withEndAction { drawer.visibility = View.GONE }.start()
+            scrim.animate().alpha(0f).setDuration(180).withEndAction { scrim.visibility = View.GONE }.start()
+        }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        if (drawerOpen) openDrawer(false) else super.onBackPressed()
     }
 
     private fun submit() {
@@ -374,7 +517,7 @@ class MainActivity : Activity() {
         val s = AtlasSession.state
         stateView.text = if (s == State.LISTENING && AtlasSession.partialText.isNotBlank())
             "« ${AtlasSession.partialText} »" else s.label
-        mic.background = rounded(if (s == State.LISTENING) OK else PANEL, CYAN, 28)
+        mic.background = if (s == State.LISTENING) GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(OK) } else null
         mic.text = if (s == State.LISTENING || s == State.SPEAKING) "■" else "🎙"
 
         // On ne reconstruit la conversation que si elle a changé (pas à chaque mot entendu)
@@ -383,18 +526,11 @@ class MainActivity : Activity() {
         if (key == renderedKey) return
         renderedKey = key
         log.removeAllViews()
-        if (AtlasSession.entries.isEmpty()) {
-            log.addView(logoCard())
-            log.addView(bubble("Atlas en ligne. Appuie sur le micro ou dis « Atlas ».", false, PANEL))
-        }
+        if (AtlasSession.entries.isEmpty()) log.addView(welcome())
         for (e in AtlasSession.entries) {
-            val color = when {
-                e.fromUser -> Color.parseColor("#1A38BDF8")
-                else -> PANEL
-            }
             if (e.text.isNotBlank()) {
-                val b = bubble(e.text, e.fromUser, color, if (e.error) DANGER else null)
-                b.getChildAt(0).setOnLongClickListener {
+                val b = if (e.fromUser) bubble(e.text) else atlasMessage(e.text, e.error)
+                b.setOnLongClickListener {
                     val report = AtlasSession.crashReport
                     copy(if (report != null && e.text.startsWith("Atlas s'est fermé")) report else e.text)
                     true
@@ -405,7 +541,7 @@ class MainActivity : Activity() {
             if (e.actions.isNotEmpty()) {
                 log.addView(TextView(this).apply {
                     text = "⚙ " + e.actions.joinToString(" · ")
-                    setTextColor(MUTED); textSize = 11f; setPadding(dp(14), dp(2), dp(14), dp(6))
+                    setTextColor(MUTED); textSize = 11f; setPadding(dp(40), dp(2), 0, dp(6))
                 })
             }
             if (e.confirmId != null && !e.answered) log.addView(confirmRow(e))
@@ -493,93 +629,57 @@ class MainActivity : Activity() {
         }.start()
     }
 
-    // ===================================================================== //
-    //  Historique
-    // ===================================================================== //
-    private fun showHistory() {
-        val list = AtlasSession.history.list()
-        val box = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(12), dp(8), dp(12), dp(8))
+    /** Accueil quand la conversation est vide : le logo Atlas et une phrase, au centre. */
+    private fun welcome(): View = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        gravity = Gravity.CENTER
+        val ring = FrameLayout(context).apply {
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setStroke(dp(2), CYAN); setColor(Color.TRANSPARENT) }
+            addView(emblem(dp(96)), FrameLayout.LayoutParams(dp(96), dp(96), Gravity.CENTER))
         }
-        val dialog = AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_NoActionBar)
-            .setTitle("Historique")
-            .setView(ScrollView(this).apply { addView(box) })
-            .setNegativeButton("Fermer", null)
-            .create()
-        if (list.isEmpty()) {
-            box.addView(TextView(this).apply {
-                text = "Aucune conversation enregistrée pour l'instant."
-                setTextColor(MUTED); setPadding(dp(8), dp(12), dp(8), dp(12))
-            })
-        }
-        val fmt = SimpleDateFormat("EEE d MMM, HH:mm", Locale.FRANCE)
-        for (c in list) {
-            val row = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                background = rounded(if (c.id == AtlasSession.currentId) Color.parseColor("#1A38BDF8") else PANEL,
-                    Color.parseColor("#3338BDF8"), 12)
-                setPadding(dp(12), dp(10), dp(4), dp(10))
-            }
-            val texts = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                addView(TextView(context).apply {
-                    text = c.title.ifBlank { "Conversation" }; setTextColor(TEXT); textSize = 15f
-                    maxLines = 2
-                })
-                addView(TextView(context).apply {
-                    text = fmt.format(Date(c.updated)) + " · ${c.count} messages"; setTextColor(MUTED); textSize = 12f
-                })
-            }
-            row.addView(texts, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-            row.addView(Button(this).apply {
-                text = "🗑"; textSize = 16f; background = null
-                setOnClickListener {
-                    AlertDialog.Builder(this@MainActivity)
-                        .setMessage("Supprimer « ${c.title.take(40)} » ?")
-                        .setPositiveButton("Supprimer") { _, _ ->
-                            AtlasSession.deleteConversation(c.id); dialog.dismiss(); showHistory()
-                        }
-                        .setNegativeButton("Annuler", null).show()
-                }
-            }, LinearLayout.LayoutParams(dp(48), dp(48)))
-            row.setOnClickListener {
-                if (AtlasSession.state == State.THINKING) {
-                    Toast.makeText(this, "Attends qu'Atlas ait fini de répondre.", Toast.LENGTH_SHORT).show()
-                } else {
-                    AtlasSession.open(c.id); dialog.dismiss()
-                }
-            }
-            box.addView(row, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = dp(8) })
-        }
-        dialog.show()
+        addView(ring, LinearLayout.LayoutParams(dp(124), dp(124)))
+        val name = AtlasSession.prefs.userName.trim().split(" ").firstOrNull().orEmpty()
+        addView(TextView(context).apply {
+            text = if (name.isNotBlank()) SpannableString("Bonjour $name,\nque puis-je faire pour toi ?").apply {
+                setSpan(ForegroundColorSpan(Color.parseColor("#7DD3FC")), 8, 8 + name.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            } else "Que puis-je faire pour toi ?"
+            setTextColor(TEXT); textSize = 22f; gravity = Gravity.CENTER; typeface = Typeface.DEFAULT_BOLD
+            setPadding(dp(8), dp(20), dp(8), dp(6))
+        })
+        addView(TextView(context).apply {
+            text = "Écris, appuie sur 🎙 ou dis « Atlas »."
+            setTextColor(MUTED); textSize = 13f; gravity = Gravity.CENTER
+        })
+        layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT)
+        minimumHeight = (resources.displayMetrics.heightPixels * 0.6).toInt()
     }
 
-    /** Le logo complet, sur une carte blanche, affiché quand la conversation est vide. */
-    private fun logoCard(): View = LinearLayout(this).apply {
-        gravity = Gravity.CENTER_HORIZONTAL
-        setPadding(0, dp(24), 0, dp(16))
-        addView(ImageView(context).apply {
-            setImageResource(R.drawable.atlas_logo_full)
-            adjustViewBounds = true
-            background = rounded(Color.WHITE, null, 22)
-            setPadding(dp(18), dp(16), dp(18), dp(16))
-        }, LinearLayout.LayoutParams(dp(200), WRAP_CONTENT))
-    }
-
-    private fun bubble(text: String, mine: Boolean, color: Int, stroke: Int? = null): LinearLayout {
+    /** Ton message : une bulle à droite. */
+    private fun bubble(text: String): LinearLayout {
         val tv = TextView(this).apply {
             this.text = text; setTextColor(TEXT); textSize = 15f
-            setPadding(dp(14), dp(10), dp(14), dp(10))
-            background = rounded(color, stroke ?: Color.parseColor(if (mine) "#5938BDF8" else "#3338BDF8"))
-            maxWidth = (resources.displayMetrics.widthPixels * 0.82).toInt()
+            setPadding(dp(16), dp(10), dp(16), dp(10))
+            background = rounded(Color.parseColor("#2938BDF8"), Color.parseColor("#4738BDF8"), 20)
+            maxWidth = (resources.displayMetrics.widthPixels * 0.78).toInt()
         }
         return LinearLayout(this).apply {
-            gravity = if (mine) Gravity.END else Gravity.START
-            setPadding(0, dp(6), 0, dp(2))
+            gravity = Gravity.END
+            setPadding(0, dp(10), 0, dp(4))
             addView(tv)
         }
+    }
+
+    /** Réponse d'Atlas : sans bulle, avec le logo à gauche (comme Claude / ChatGPT). */
+    private fun atlasMessage(text: String, error: Boolean): LinearLayout = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        setPadding(0, dp(12), 0, dp(4))
+        addView(emblem(dp(26)), LinearLayout.LayoutParams(dp(26), dp(26)).apply { setMargins(0, dp(1), dp(12), 0) })
+        addView(TextView(context).apply {
+            this.text = text; textSize = 15.5f
+            setTextColor(if (error) DANGER else TEXT)
+            setLineSpacing(0f, 1.15f)
+            setTextIsSelectable(false)
+        }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
     }
 
     private fun confirmRow(e: Entry) = LinearLayout(this).apply {
