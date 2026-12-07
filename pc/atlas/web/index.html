@@ -27,7 +27,15 @@
                       linear-gradient(90deg, var(--line) 1px, transparent 1px);
     background-size: 44px 44px;
     mask-image: radial-gradient(ellipse at center, #000 10%, transparent 75%);
+    transform: translate(calc(var(--px, 0) * -14px), calc(var(--py, 0) * -14px)); /* parallaxe avec la souris */
   }
+  /* --- Fond vivant (façon Opera) : constellation qui réagit à la souris --- */
+  #fond { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 0; }
+  #fond-lueur { position: fixed; width: 620px; height: 620px; left: 0; top: 0; pointer-events: none; z-index: 0; border-radius: 50%;
+    background: radial-gradient(circle, rgba(56,189,248,.18) 0%, rgba(225,29,42,.04) 40%, transparent 70%);
+    transform: translate(-50%, -50%); opacity: 0; transition: opacity .6s; will-change: transform; }
+  body.fond-off #fond, body.fond-off #fond-lueur { display: none; }
+  #sidebar { backdrop-filter: blur(6px); }
   button { font: inherit; }
   .ico { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; vertical-align: -3.5px; }
   .ghost .ico { width: 20px; height: 20px; }
@@ -307,6 +315,7 @@
 </style>
 </head>
 <body>
+<canvas id="fond"></canvas><div id="fond-lueur"></div>
 
 <div id="login">
   <div class="logo-card"><img src="/assets/logo_full.png" alt="Atlas AI"></div>
@@ -328,6 +337,7 @@
   <aside id="sidebar">
     <div class="side-top">
       <h1 class="brand"><span class="emblem-badge"><img src="/assets/logo_emblem.png" alt=""></span><span>ATLAS<span class="ai"> AI</span></span></h1>
+      <button class="ghost" id="fond-btn" title="Fond animé (activer / couper)">✨</button>
       <button class="ghost" id="side-close" title="Fermer le panneau"><i data-icon="panel"></i></button>
     </div>
     <button id="new-conv"><span class="plus"><i data-icon="plus"></i></span> Nouvelle conversation</button>
@@ -1403,6 +1413,110 @@ async function start() {
 updateVoiceBtn();
 if ("speechSynthesis" in window) speechSynthesis.getVoices();
 start();
+</script>
+<script>
+// ---------- Fond vivant : des points lumineux reliés entre eux, qui fuient la souris et s'y accrochent ----------
+(() => {
+  const cv = document.getElementById("fond"), ctx = cv.getContext("2d"), lueur = document.getElementById("fond-lueur");
+  const btn = document.getElementById("fond-btn");
+  const calme = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let actif = localStorage.getItem("atlas_fond") ? localStorage.getItem("atlas_fond") === "on" : !calme;
+  let W = 0, H = 0, dpr = 1, pts = [], ondes = [], enCours = false;
+  const souris = { x: -9999, y: -9999, lx: -9999, ly: -9999, dedans: false };
+  const RAYON = 170, LIEN = 125;
+
+  function taille() {
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    W = innerWidth; H = innerHeight;
+    cv.width = W * dpr; cv.height = H * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const n = Math.min(140, Math.round(W * H / 11000));
+    while (pts.length < n) pts.push(nouveau());
+    pts.length = n;
+  }
+  function nouveau() {
+    const z = Math.random(); // profondeur : les points proches bougent plus (parallaxe)
+    return { x: Math.random() * W, y: Math.random() * H, vx: (Math.random() - .5) * .25, vy: (Math.random() - .5) * .25,
+             z, r: .8 + z * 1.8, rouge: Math.random() < .07 };
+  }
+  addEventListener("resize", taille);
+  addEventListener("mousemove", e => {
+    souris.x = e.clientX; souris.y = e.clientY; souris.dedans = true;
+    document.documentElement.style.setProperty("--px", (e.clientX / W - .5).toFixed(3));
+    document.documentElement.style.setProperty("--py", (e.clientY / H - .5).toFixed(3));
+  });
+  document.addEventListener("mouseleave", () => { souris.dedans = false; souris.x = souris.y = -9999; });
+  addEventListener("mousedown", e => { if (actif) ondes.push({ x: e.clientX, y: e.clientY, r: 0, a: 1 }); });
+
+  function image() {
+    if (!actif) { enCours = false; return; }
+    requestAnimationFrame(image);
+    if (document.hidden) return;
+    ctx.clearRect(0, 0, W, H);
+    const px = souris.dedans ? (souris.x / W - .5) : 0, py = souris.dedans ? (souris.y / H - .5) : 0;
+    // la lueur suit la souris en douceur
+    souris.lx += ((souris.dedans ? souris.x : W / 2) - souris.lx) * .08;
+    souris.ly += ((souris.dedans ? souris.y : H / 2) - souris.ly) * .08;
+    if (souris.lx < -1000) { souris.lx = W / 2; souris.ly = H / 2; }
+    lueur.style.transform = `translate(${souris.lx - 310}px, ${souris.ly - 310}px)`;
+    lueur.style.opacity = souris.dedans ? 1 : .4;
+
+    for (const p of pts) {
+      // les points fuient doucement la souris
+      const dx = p.x - souris.x, dy = p.y - souris.y, d = Math.hypot(dx, dy);
+      if (d < RAYON && d > 0) { const f = (1 - d / RAYON) * .6; p.vx += dx / d * f; p.vy += dy / d * f; }
+      // l'onde d'un clic les repousse
+      for (const o of ondes) {
+        const ox = p.x - o.x, oy = p.y - o.y, od = Math.hypot(ox, oy);
+        if (Math.abs(od - o.r) < 18 && od > 0) { p.vx += ox / od * 1.4 * o.a; p.vy += oy / od * 1.4 * o.a; }
+      }
+      p.vx *= .94; p.vy *= .94;
+      p.vx += (Math.random() - .5) * .03; p.vy += (Math.random() - .5) * .03;
+      p.x += p.vx + .05; p.y += p.vy;
+      if (p.x < -20) p.x = W + 20; if (p.x > W + 20) p.x = -20;
+      if (p.y < -20) p.y = H + 20; if (p.y > H + 20) p.y = -20;
+      p.sx = p.x - px * 40 * p.z; p.sy = p.y - py * 40 * p.z; // position affichée (parallaxe)
+    }
+    // liens entre points proches
+    for (let i = 0; i < pts.length; i++) {
+      const a = pts[i];
+      for (let j = i + 1; j < pts.length; j++) {
+        const b = pts[j], d = Math.hypot(a.sx - b.sx, a.sy - b.sy);
+        if (d < LIEN) {
+          ctx.strokeStyle = `rgba(56,189,248,${(1 - d / LIEN) * .4})`;
+          ctx.lineWidth = .7; ctx.beginPath(); ctx.moveTo(a.sx, a.sy); ctx.lineTo(b.sx, b.sy); ctx.stroke();
+        }
+      }
+      // fils vers la souris
+      const dm = Math.hypot(a.sx - souris.x, a.sy - souris.y);
+      if (dm < RAYON * 1.25) {
+        ctx.strokeStyle = `rgba(125,211,252,${(1 - dm / (RAYON * 1.25)) * .8})`;
+        ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(a.sx, a.sy); ctx.lineTo(souris.x, souris.y); ctx.stroke();
+      }
+    }
+    // les points
+    for (const p of pts) {
+      const proche = Math.max(0, 1 - Math.hypot(p.sx - souris.x, p.sy - souris.y) / RAYON);
+      ctx.fillStyle = p.rouge ? `rgba(225,29,42,${.55 + proche * .45})` : `rgba(125,211,252,${.35 + p.z * .4 + proche * .3})`;
+      ctx.beginPath(); ctx.arc(p.sx, p.sy, p.r + proche * 1.6, 0, 6.283); ctx.fill();
+    }
+    // ondes des clics
+    ondes = ondes.filter(o => o.a > .02);
+    for (const o of ondes) {
+      o.r += 9; o.a *= .93;
+      ctx.strokeStyle = `rgba(56,189,248,${o.a * .5})`; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(o.x, o.y, o.r, 0, 6.283); ctx.stroke();
+    }
+  }
+  function appliquer() {
+    document.body.classList.toggle("fond-off", !actif);
+    if (btn) btn.classList.toggle("on", actif);
+    if (actif) { taille(); if (!enCours) { enCours = true; requestAnimationFrame(image); } }
+    else document.documentElement.style.setProperty("--px", 0), document.documentElement.style.setProperty("--py", 0);
+  }
+  if (btn) btn.addEventListener("click", () => { actif = !actif; localStorage.setItem("atlas_fond", actif ? "on" : "off"); appliquer(); });
+  appliquer();
+})();
 </script>
 </body>
 </html>
