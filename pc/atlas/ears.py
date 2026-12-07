@@ -39,6 +39,14 @@ def installed() -> bool:
         return False
 
 
+def _has_onnx() -> bool:
+    try:
+        import onnxruntime  # noqa: F401
+        return True
+    except Exception:
+        return False
+
+
 def ready() -> bool:
     return state["status"] == "ready"
 
@@ -60,13 +68,21 @@ def _prepare():
                 state.update(status="installing", message="J'installe la reconnaissance vocale (une seule fois, quelques minutes)…")
                 py = Path(sys.executable)
                 py = py.with_name("python.exe") if py.with_name("python.exe").exists() else py
-                r = subprocess.run([str(py), "-m", "pip", "install", "-q", "--only-binary=:all:",
-                                    "faster-whisper", "sounddevice"],
-                                   capture_output=True, text=True, timeout=1800,
-                                   creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+
+                def pip(*args):
+                    return subprocess.run([str(py), "-m", "pip", "install", "-q", *args],
+                                          capture_output=True, text=True, timeout=1800,
+                                          creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+                # Modules déjà compilés seulement (rien à fabriquer sur le PC)
+                r = pip("--only-binary=:all:", "ctranslate2", "tokenizers", "huggingface-hub", "tqdm", "av",
+                        "numpy", "sounddevice")
+                if r.returncode == 0:
+                    r = pip("--no-deps", "faster-whisper")
+                pip("--only-binary=:all:", "onnxruntime")   # facultatif : n'existe pas pour tous les Python
                 if r.returncode != 0 or not installed():
                     lines = [l for l in (r.stderr or r.stdout).splitlines() if l.strip()]
-                    raise RuntimeError("installation impossible (" + (lines[-1][:200] if lines else "pip") + ")")
+                    raise RuntimeError(f"installation impossible avec Python {sys.version.split()[0]} ("
+                                       + (lines[-1][:200] if lines else "pip") + ")")
             state.update(status="loading", message="Je télécharge et charge le modèle de voix (la première fois, ~460 Mo)…")
             from faster_whisper import WhisperModel
             _model = WhisperModel(MODEL_NAME, device=DEVICE, compute_type="int8")
@@ -147,7 +163,7 @@ def step(rms: float, started: bool, silence: float, floor):
 
 
 def transcribe(audio) -> str:
-    segments, _ = _model.transcribe(audio, language="fr", beam_size=1, vad_filter=True,
+    segments, _ = _model.transcribe(audio, language="fr", beam_size=1, vad_filter=_has_onnx(),
                                     condition_on_previous_text=False)
     text = " ".join(s.text.strip() for s in segments).strip()
     return "" if _GHOSTS.search(text) else text
