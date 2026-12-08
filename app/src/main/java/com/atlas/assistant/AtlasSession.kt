@@ -169,6 +169,14 @@ object AtlasSession {
         notifyUi()
     }
 
+    /** Renomme une conversation (le PC reçoit le nouveau nom à la synchronisation). */
+    fun renameConversation(id: String, title: String) {
+        val t = title.split(Regex("\\s+")).filter { it.isNotEmpty() }.joinToString(" ").take(80)
+        if (t.isEmpty()) return
+        history.rename(id, t)
+        syncNow()
+    }
+
     fun deleteConversation(id: String) {
         history.delete(id)
         prefs.deletedIds = prefs.deletedIds + (id to System.currentTimeMillis())   // le PC la supprimera aussi

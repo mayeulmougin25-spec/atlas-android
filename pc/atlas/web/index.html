@@ -64,6 +64,11 @@
   .conv span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .conv .del { visibility: hidden; border: none; background: none; color: var(--muted); cursor: pointer; padding: 0 4px; }
   .conv:hover .del { visibility: visible; }
+  .conv .ren { visibility: hidden; border: none; background: none; color: var(--muted); cursor: pointer; padding: 0 2px; }
+  .conv:hover .ren { visibility: visible; }
+  .conv .ren:hover, .conv .del:hover { color: var(--text); }
+  .conv input.ren-in { flex: 1; min-width: 0; background: rgba(0,0,0,.35); color: var(--text); border: 1px solid var(--cyan);
+    border-radius: 6px; padding: 3px 6px; font: inherit; outline: none; }
   .conv-group { font-size: 11.5px; color: var(--muted); padding: 14px 10px 4px; }
   .side-bottom { border-top: 1px solid var(--line); padding: 8px; }
   #me-btn { display: flex; align-items: center; gap: 10px; width: 100%; background: none; border: none; color: var(--text); border-radius: 10px; padding: 7px 8px; cursor: pointer; font-size: 14px; text-align: left; }
@@ -1121,7 +1126,9 @@ function dayGroup(ts) {
   const days = Math.floor((new Date(now.toDateString()) - new Date(d.toDateString())) / 86400000);
   return days === 0 ? "Aujourd'hui" : days === 1 ? "Hier" : days < 7 ? "Cette semaine" : days < 31 ? "Ce mois-ci" : "Plus ancien";
 }
+let renaming = false;
 async function loadConversations() {
+  if (renaming) return;          // ne pas effacer le nom en cours de saisie
   const { current, items } = await api("/api/conversations");
   const list = $("conv-list"); list.innerHTML = "";
   let group = "";
@@ -1131,8 +1138,10 @@ async function loadConversations() {
     const el = document.createElement("div");
     el.className = "conv" + (c.id === current ? " active" : "");
     const pn = c.project && PROJ_NAMES[c.project];
-    el.innerHTML = `<span>${esc(c.title)}</span>${pn ? `<small class="ptag" title="${esc(pn)}">${esc(pn)}</small>` : ""}<button class="del" title="Supprimer">${ic("trash")}</button>`;
+    el.innerHTML = `<span>${esc(c.title)}</span>${pn ? `<small class="ptag" title="${esc(pn)}">${esc(pn)}</small>` : ""}<button class="ren" title="Renommer">${ic("edit")}</button><button class="del" title="Supprimer">${ic("trash")}</button>`;
     el.onclick = () => openConversation(c.id);
+    el.ondblclick = (e) => { e.stopPropagation(); renameConversation(el, c); };
+    el.querySelector(".ren").onclick = (e) => { e.stopPropagation(); renameConversation(el, c); };
     el.querySelector(".del").onclick = async (e) => {
       e.stopPropagation();
       if (!confirm(`Supprimer « ${c.title} » ?`)) return;
@@ -1142,6 +1151,35 @@ async function loadConversations() {
     };
     list.appendChild(el);
   }
+}
+// Renommer une conversation : le nom devient modifiable sur place (Entrée = valider, Échap = annuler).
+function renameConversation(el, c) {
+  if (el.querySelector(".ren-in")) return;
+  const span = el.querySelector("span");
+  const inp = document.createElement("input");
+  inp.className = "ren-in"; inp.value = c.title; inp.maxLength = 80;
+  span.replaceWith(inp); inp.focus(); inp.select();
+  renaming = true;
+  let done = false;
+  const finish = async (save) => {
+    if (done) return; done = true;
+    const t = inp.value.trim();
+    if (save && t && t !== c.title) { const sp = el.querySelector(".ren-in"); if (sp) sp.disabled = true; }
+    if (save && t && t !== c.title) {
+      try { await api(`/api/conversations/${c.id}/rename`, { title: t }); }
+      catch (e) { if (e.message !== "401") alert("Impossible de renommer : " + e.message); }
+    }
+    renaming = false;
+    loadConversations();
+  };
+  inp.onclick = (e) => e.stopPropagation();
+  inp.ondblclick = (e) => e.stopPropagation();
+  inp.onkeydown = (e) => {
+    e.stopPropagation();
+    if (e.key === "Enter") { e.preventDefault(); finish(true); }
+    else if (e.key === "Escape") finish(false);
+  };
+  inp.onblur = () => finish(true);
 }
 let shownId = "", shownUpdated = 0, lastListSig = "";
 function showConversation(conv) {

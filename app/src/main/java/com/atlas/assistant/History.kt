@@ -21,7 +21,9 @@ class History(context: Context) {
     fun save(id: String, entries: List<Entry>, updated: Long = System.currentTimeMillis(), title: String? = null) {
         val real = entries.filter { it.text.isNotBlank() || it.images.isNotEmpty() }
         if (real.none { it.fromUser }) return            // rien à garder
-        val title = title?.takeIf { it.isNotBlank() } ?: real.first { it.fromUser }.text.take(60)
+        // Un nom choisi (renommé) est gardé quand la conversation continue.
+        val title = title?.takeIf { it.isNotBlank() } ?: title(id).takeIf { it.isNotBlank() }
+            ?: real.first { it.fromUser }.text.take(60)
         val arr = JSONArray()
         real.forEach { e ->
             arr.put(JSONObject()
@@ -64,6 +66,17 @@ class History(context: Context) {
     fun exists(id: String) = file(id).exists()
 
     fun title(id: String): String = runCatching { JSONObject(file(id).readText()).optString("title") }.getOrDefault("")
+
+    /** Renomme une conversation ; sa date change pour que le PC reçoive le nouveau nom. */
+    @Synchronized
+    fun rename(id: String, title: String) {
+        val f = file(id)
+        val json = runCatching { JSONObject(f.readText()) }.getOrNull() ?: return
+        json.put("title", title).put("updated", System.currentTimeMillis())
+        val tmp = File(dir, f.name + ".tmp")
+        tmp.writeText(json.toString())
+        tmp.renameTo(f)
+    }
 
     @Synchronized
     fun delete(id: String) {

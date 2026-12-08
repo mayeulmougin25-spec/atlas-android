@@ -842,6 +842,28 @@ def open_conversation(conv_id: str, u: dict = Depends(user)):
     return conv
 
 
+class RenameIn(BaseModel):
+    title: str
+
+
+@app.post("/api/conversations/{conv_id}/rename")
+def rename_conversation(conv_id: str, body: RenameIn, u: dict = Depends(user)):
+    title = " ".join(body.title.split())[:80]
+    if not title:
+        raise HTTPException(400, "Le nom ne peut pas être vide")
+    with Brain.lock:
+        conv = history.load(conv_id)
+        if conv is None or conv.get("owner", "admin") != u["user"]:
+            raise HTTPException(404, "Conversation introuvable")
+        conv["title"] = title
+        history.save(conv)                 # nouvelle date : le téléphone récupère le nouveau nom
+        for b in brains.values():          # conversation ouverte : on garde le nom en mémoire aussi
+            if b.user == u["user"] and b.conv.get("id") == conv_id:
+                b.conv["title"] = title
+                b.conv["updated"] = conv["updated"]
+    return {"ok": True, "title": title}
+
+
 @app.delete("/api/conversations/{conv_id}")
 def delete_conversation(conv_id: str, u: dict = Depends(user)):
     b = brain_for(u)

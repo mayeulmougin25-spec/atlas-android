@@ -359,6 +359,26 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun renameDialog(c: Conversation) {
+        val field = EditText(this).apply {
+            setText(c.title); setSelectAllOnFocus(true); setSingleLine()
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            filters = arrayOf(android.text.InputFilter.LengthFilter(80))
+        }
+        val box = FrameLayout(this).apply { setPadding(dp(20), dp(8), dp(20), 0); addView(field) }
+        AlertDialog.Builder(this)
+            .setTitle("Renommer la conversation")
+            .setView(box)
+            .setPositiveButton("Renommer") { _, _ ->
+                val t = field.text.toString().trim()
+                if (t.isNotEmpty()) { AtlasSession.renameConversation(c.id, t); fillDrawerList() }
+            }
+            .setNegativeButton("Annuler", null)
+            .show()
+            .window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE)
+        field.requestFocus()
+    }
+
     private fun fillDrawerList() {
         drawerList.removeAllViews()
         val list = AtlasSession.history.list()
@@ -389,9 +409,15 @@ class MainActivity : Activity() {
                 }
                 setOnLongClickListener {
                     AlertDialog.Builder(this@MainActivity)
-                        .setMessage("Supprimer « ${c.title.take(40)} » ?")
-                        .setPositiveButton("Supprimer") { _, _ -> AtlasSession.deleteConversation(c.id); fillDrawerList() }
-                        .setNegativeButton("Annuler", null).show()
+                        .setTitle(c.title.take(40).ifBlank { "Conversation" })
+                        .setItems(arrayOf("Renommer", "Supprimer")) { _, which ->
+                            if (which == 0) renameDialog(c) else
+                                AlertDialog.Builder(this@MainActivity)
+                                    .setMessage("Supprimer « ${c.title.take(40)} » ?")
+                                    .setPositiveButton("Supprimer") { _, _ -> AtlasSession.deleteConversation(c.id); fillDrawerList() }
+                                    .setNegativeButton("Annuler", null).show()
+                        }
+                        .show()
                     true
                 }
             }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
