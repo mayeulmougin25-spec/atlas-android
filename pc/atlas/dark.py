@@ -169,7 +169,11 @@ def demander(user: str, texte: str, mid: str, on_event=None, fichiers: list[str]
 _VERBE = re.compile(r"\b(g[ée]n[èe]re\w*|dessine\w*|cr[ée]e\w*|fai[st]\w*|faire|montre\w*|imagine\w*|produi\w*)\b", re.I)
 _OBJET = re.compile(r"\b(images?|dessins?|photos?|illustrations?|portraits?|fonds? d'[ée]cran|wallpapers?|"
                     r"logos?|affiches?|posters?|avatars?)\b", re.I)
-_SEUL = re.compile(r"^\s*(dessine|dessine-moi|g[ée]n[èe]re une image|image d[e'u])", re.I)
+_SEUL = re.compile(r"^\s*(peux-tu\s+|tu peux\s+|stp\s+)?(dessine\w*|g[ée]n[èée]re\w*|image d[e'u])", re.I)
+# « génère-moi un mot de passe » : pas une image
+_PAS_IMAGE = re.compile(r"\b(textes?|mots? de passe|listes?|codes?|histoires?|phrases?|po[èe]mes?|id[ée]es?|noms?|"
+                        r"r[ée]sum[ée]s?|blagues?|lettres?|e-?mails?|messages?|scripts?|tableaux?|documents?|"
+                        r"chansons?|paroles|questions?|nombres?|chiffres?|playlists?|rapports?|cv|quiz)\b", re.I)
 
 PROMPT_SD = (
     "You write prompts for Stable Diffusion. Turn the user's request into ONE detailed English prompt "
@@ -179,7 +183,10 @@ PROMPT_SD = (
 
 
 def demande_image(texte: str) -> bool:
-    return bool(_SEUL.search(texte) or (_VERBE.search(texte) and _OBJET.search(texte)))
+    if _VERBE.search(texte) and _OBJET.search(texte):
+        return True
+    return bool(_SEUL.search(texte)) and (texte.lower().lstrip().startswith("dessine")
+                                          or not _PAS_IMAGE.search(texte))
 
 
 def _image(b, texte: str, mid: str, on_event=None) -> dict:
