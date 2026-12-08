@@ -21,7 +21,7 @@ object Routing {
 
     private val PHONE = words(
         "sms|textos?|messages?|écris à|envoie|appelle\\p{L}*|appel|téléphone|alarmes?|réveil\\p{L}*|minuteur|timer|chrono" +
-        "|contacts?|numéro|lampe|torche|flash|wi-?fi|bluetooth|volume|muet|son|musique|chanson|joue|écouter|spotify" +
+        "|contacts?|numéro|lampe|torche|flash|wi-?fi|bluetooth|volume|muet|son|musique|chanson|joue|écouter|spotify|deezer|flow|playlist|album" +
         "|youtube|pause|suivant|précédent|ouvre|lance|réglages|paramètres|batterie|itinéraire|route|navigation|gps" +
         "|emmène|aller à|souviens|retiens|oublie|mémorise|rappel\\p{L}*|pc|ordinateur|allume|éteins|site|heure|date")
 

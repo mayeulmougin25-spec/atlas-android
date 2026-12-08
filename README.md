@@ -9,10 +9,10 @@ L'appli Atlas pour ton téléphone : un assistant qui remplace Google Assistant,
 | « Réveille-moi à 7h », « Minuteur 10 minutes » | règle l'alarme ou le minuteur |
 | « Appelle Maman », « Envoie un SMS à Léo : j'arrive » | appelle ou envoie, **après ta confirmation** (« oui » / « non ») |
 | « Ouvre WhatsApp », « Allume la lampe », « Baisse le son » | contrôle le téléphone |
-| « Emmène-moi à la gare », « Mets du Daft Punk sur Spotify » | lance le GPS ou la musique |
+| « Emmène-moi à la gare », « Mets du Daft Punk », « Lance mon Flow » | lance le GPS ou la musique |
 | « Quel temps fait-il demain ? », « Qui a gagné le match ? » | cherche sur internet |
 | « Retiens que mon frère s'appelle Hugo » | s'en souvient pour toujours |
-| « Lance Spotify sur le PC », « Éteins le PC » | transmet à Atlas sur ton PC (si relié) |
+| « Mets Get Lucky sur le PC », « Éteins le PC » | transmet à Atlas sur ton PC (si relié) |
 
 ## Installer l'appli
 

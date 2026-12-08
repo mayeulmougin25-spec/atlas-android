@@ -6,7 +6,8 @@ Atlas est un assistant IA qui tourne sur ton PC Windows. Tu lui parles (ou tu lu
 
 | Tu dis… | Atlas… |
 |---|---|
-| « Ouvre Spotify », « Lance Chrome » | ouvre l'application |
+| « Ouvre Deezer », « Lance Chrome » | ouvre l'application |
+| « Mets Get Lucky de Daft Punk », « Joue l'album Discovery » | lance la musique sur Deezer |
 | « Mets YouTube », « Cherche des recettes de crêpes » | ouvre le site ou la recherche |
 | « Monte le son », « Chanson suivante », « Pause » | contrôle la musique et le volume |
 | « Rappelle-moi de sortir le linge dans 20 minutes » | te prévient sur le PC **et** le téléphone |
@@ -200,7 +201,7 @@ atlas/
     └── web/index.html    ← l'interface (PC et téléphone)
 ```
 
-**Le principe :** quand tu parles à Atlas, `brain.py` envoie ta phrase à l'IA avec la liste des outils de `tools.py`. L'IA répond par exemple « utilise l'outil `open_application` avec `spotify` ». Atlas exécute l'outil, renvoie le résultat à l'IA, et l'IA te formule la réponse.
+**Le principe :** quand tu parles à Atlas, `brain.py` envoie ta phrase à l'IA avec la liste des outils de `tools.py`. L'IA répond par exemple « utilise l'outil `open_application` avec `chrome` ». Atlas exécute l'outil, renvoie le résultat à l'IA, et l'IA te formule la réponse.
 
 ### Ajouter ta propre capacité
 Ouvre `atlas/tools.py` et ajoute à la fin, par exemple :

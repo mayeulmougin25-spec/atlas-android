@@ -16,7 +16,7 @@ import webbrowser
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
-from urllib.parse import quote_plus
+from urllib.parse import quote, quote_plus
 
 import psutil
 
@@ -247,7 +247,7 @@ KNOWN_APPS = {
     "terminal": "wt", "powershell": "powershell",
     "chrome": "chrome", "google chrome": "chrome",
     "edge": "msedge", "firefox": "firefox",
-    "spotify": "spotify:", "discord": "discord:",
+    "spotify": "spotify:", "discord": "discord:", "deezer": "deezer:",
     "word": "winword", "excel": "excel", "powerpoint": "powerpnt", "outlook": "outlook",
     "vscode": "code", "vs code": "code", "visual studio code": "code",
     "steam": "steam:",
@@ -255,7 +255,7 @@ KNOWN_APPS = {
 
 
 @tool("open_application",
-      "Ouvre une application sur le PC (ex : chrome, spotify, bloc-notes, calculatrice, "
+      "Ouvre une application sur le PC (ex : chrome, deezer, bloc-notes, calculatrice, "
       "word, paramètres, vscode, discord, steam).",
       {"name": {"type": "string", "description": "Nom de l'application"}},
       required=("name",))
@@ -361,6 +361,76 @@ def media_control(action: str, steps: int = 1):
         ctypes.windll.user32.keybd_event(vk, 0, 1 | 2, 0)   # relâchement
         time.sleep(0.02)
     return f"Action « {action} » effectuée."
+
+
+# --------------------------------------------------------------------------- #
+#  Deezer : catalogue public (sans compte) + ouverture de l'appli Deezer du PC
+# --------------------------------------------------------------------------- #
+def _deezer_search(query: str, kind: str):
+    """Cherche dans le catalogue public de Deezer. Renvoie (type, id, description) ou None."""
+    import urllib.request
+    kind = kind if kind in ("album", "artist", "playlist") else "track"
+    path = "search" if kind == "track" else f"search/{kind}"
+    try:
+        req = urllib.request.Request(f"https://api.deezer.com/{path}?limit=1&q={quote(query)}",
+                                     headers={"User-Agent": "Atlas"})
+        with urllib.request.urlopen(req, timeout=8) as r:
+            data = json.loads(r.read()).get("data") or []
+    except Exception:
+        return None
+    if not data:
+        return None
+    o = data[0]
+    artiste = (o.get("artist") or {}).get("name", "")
+    label = {"track": f"« {o.get('title')} » de {artiste}",
+             "album": f"l'album « {o.get('title')} » de {artiste}",
+             "artist": o.get("name", query),
+             "playlist": f"la playlist « {o.get('title')} »"}[kind]
+    return kind, o["id"], label
+
+
+def _deezer_app_installed() -> bool:
+    if not IS_WINDOWS:
+        return False
+    import winreg
+    for root in (winreg.HKEY_CURRENT_USER, winreg.HKEY_CLASSES_ROOT):
+        try:
+            key = r"Software\Classes\deezer" if root == winreg.HKEY_CURRENT_USER else "deezer"
+            winreg.CloseKey(winreg.OpenKey(root, key))
+            return True
+        except OSError:
+            continue
+    return False
+
+
+@tool("play_music",
+      "Joue de la musique sur le PC avec Deezer (l'appli de musique de l'utilisateur). "
+      "kind : track (une chanson), album, artist (un artiste), playlist, flow (« mon Flow », la radio perso Deezer). "
+      "query : titre et/ou artiste, ex : « Get Lucky Daft Punk ». Pour pause / suivant / volume, utilise media_control.",
+      {"query": {"type": "string"},
+       "kind": {"type": "string", "enum": ["track", "album", "artist", "playlist", "flow"]}},
+      required=("query",))
+def play_music(query: str, kind: str = "track"):
+    app = _deezer_app_installed()
+    if kind == "flow":
+        if app:
+            _start("deezer://www.deezer.com/")
+            return "J'ouvre Deezer : clique sur « Flow » pour lancer ta radio."
+        webbrowser.open("https://www.deezer.com/")
+        return "J'ouvre Deezer dans le navigateur : clique sur « Flow » pour lancer ta radio."
+    hit = _deezer_search(query, kind)
+    if not hit:
+        page = "www.deezer.com/search/" + quote(query)
+        _start("deezer://" + page) if app else webbrowser.open("https://" + page)
+        return f"Je n'ai pas trouvé exactement « {query} » : j'ouvre la recherche sur Deezer."
+    type_, id_, label = hit
+    page = f"www.deezer.com/{type_}/{id_}?autoplay=true"
+    if app:
+        _start("deezer://" + page)
+        return f"Je lance {label} sur Deezer."
+    webbrowser.open("https://" + page)
+    return (f"J'ouvre {label} sur Deezer dans le navigateur (l'appli Deezer pour PC n'est pas installée : "
+            "avec elle, la musique se lancerait directement).")
 
 
 # --------------------------------------------------------------------------- #

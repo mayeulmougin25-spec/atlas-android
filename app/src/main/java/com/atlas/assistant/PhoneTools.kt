@@ -116,7 +116,7 @@ class PhoneTools(private val ctx: Context, private val prefs: Prefs) {
 
         // ---------------- Applis et réglages ----------------
         AtlasTool(
-            "open_app", "Ouvre une application installée (WhatsApp, Instagram, Spotify, appareil photo...).",
+            "open_app", "Ouvre une application installée (WhatsApp, Instagram, Deezer, appareil photo...).",
             mapOf("name" to str()), listOf("name"),
         ) { a -> openApp(a.str("name")!!) },
         AtlasTool(
@@ -162,10 +162,13 @@ class PhoneTools(private val ctx: Context, private val prefs: Prefs) {
             listOf("destination"),
         ) { a -> navigate(a.str("destination")!!, a.str("mode") ?: "driving") },
         AtlasTool(
-            "play_music", "Joue une chanson, un artiste ou une playlist (Spotify, YouTube Music...).",
-            mapOf("query" to str(), "app" to str(enum = listOf("spotify", "youtube_music", "default"))),
+            "play_music", "Joue de la musique. Par défaut sur Deezer (l'appli de musique de l'utilisateur). " +
+                "kind : track (une chanson), album, artist (un artiste), playlist, flow (« mon Flow », la radio perso Deezer). " +
+                "query : titre et/ou artiste (ex : « Get Lucky Daft Punk »). app : seulement si l'utilisateur demande une autre appli.",
+            mapOf("query" to str(), "kind" to str(enum = listOf("track", "album", "artist", "playlist", "flow")),
+                "app" to str(enum = listOf("deezer", "spotify", "youtube_music"))),
             listOf("query"),
-        ) { a -> playMusic(a.str("query")!!, a.str("app") ?: "default") },
+        ) { a -> playMusic(a.str("query")!!, a.str("app") ?: "deezer", a.str("kind") ?: "track") },
         AtlasTool(
             "media_control", "Contrôle la lecture en cours : play_pause, next, previous.",
             mapOf("action" to str(enum = listOf("play_pause", "next", "previous"))), listOf("action"),
@@ -323,7 +326,82 @@ class PhoneTools(private val ctx: Context, private val prefs: Prefs) {
         return "Itinéraire vers $destination lancé."
     }
 
-    private fun playMusic(query: String, app: String): String {
+    // ------------------------------------------------------------------ //
+    //  Deezer : catalogue public (sans compte) + ouverture de l'appli Deezer
+    // ------------------------------------------------------------------ //
+    private val DEEZER = "deezer.android.app"
+
+    private data class DeezerHit(val type: String, val id: Long, val label: String)
+
+    /** Cherche dans le catalogue public de Deezer (api.deezer.com, sans connexion). */
+    private fun deezerSearch(query: String, kind: String): DeezerHit? = runCatching {
+        val type = when (kind) { "album" -> "album"; "artist" -> "artist"; "playlist" -> "playlist"; else -> "track" }
+        val path = if (type == "track") "search" else "search/$type"
+        val conn = URL("https://api.deezer.com/$path?limit=1&q=" + Uri.encode(query)).openConnection() as HttpURLConnection
+        conn.connectTimeout = 6000; conn.readTimeout = 6000
+        val json = JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
+        val o = json.optJSONArray("data")?.optJSONObject(0) ?: return null
+        val label = when (type) {
+            "track" -> "« ${o.optString("title")} » de ${o.optJSONObject("artist")?.optString("name").orEmpty()}"
+            "album" -> "l'album « ${o.optString("title")} » de ${o.optJSONObject("artist")?.optString("name").orEmpty()}"
+            "artist" -> o.optString("name")
+            else -> "la playlist « ${o.optString("title")} »"
+        }
+        DeezerHit(type, o.getLong("id"), label)
+    }.getOrNull()
+
+    private fun installed(pkg: String) = ctx.packageManager.getLaunchIntentForPackage(pkg) != null
+
+    private fun playDeezer(query: String, kind: String): String {
+        if (!installed(DEEZER)) {
+            val hit = if (kind == "flow") null else deezerSearch(query, kind)
+            launch(Intent(Intent.ACTION_VIEW, Uri.parse(
+                hit?.let { "https://www.deezer.com/${it.type}/${it.id}" }
+                    ?: ("https://www.deezer.com/search/" + Uri.encode(query)))))
+            return "L'appli Deezer n'est pas installée : j'ouvre ${hit?.label ?: "« $query »"} dans le navigateur. " +
+                "Installe Deezer depuis le Play Store pour que la musique se lance toute seule."
+        }
+        // 1) La méthode des assistants vocaux : Deezer cherche et lance la lecture lui-même
+        val focus = when (kind) {
+            "artist" -> MediaStore.Audio.Artists.ENTRY_CONTENT_TYPE
+            "album" -> MediaStore.Audio.Albums.ENTRY_CONTENT_TYPE
+            "playlist" -> "vnd.android.cursor.item/playlist"
+            "flow" -> "vnd.android.cursor.item/*"
+            else -> "vnd.android.cursor.item/audio"
+        }
+        val hit = if (kind == "flow") null else deezerSearch(query, kind)
+        val voice = Intent(MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH)
+            .setPackage(DEEZER)
+            .putExtra(SearchManager.QUERY, if (kind == "flow") "Flow" else query)
+            .putExtra(MediaStore.EXTRA_MEDIA_FOCUS, focus)
+        if (kind == "artist") voice.putExtra(MediaStore.EXTRA_MEDIA_ARTIST, query)
+        if (kind == "album") voice.putExtra(MediaStore.EXTRA_MEDIA_ALBUM, query)
+        if (voice.resolveActivity(ctx.packageManager) != null) {
+            runCatching { launch(voice) }.onSuccess {
+                return if (kind == "flow") "Je lance ton Flow sur Deezer." else "Je lance ${hit?.label ?: "« $query »"} sur Deezer."
+            }
+        }
+        // 2) Sinon : on ouvre directement la bonne page dans l'appli Deezer
+        val link = when {
+            kind == "flow" -> "deezer://www.deezer.com/"
+            hit != null -> "deezer://www.deezer.com/${hit.type}/${hit.id}?autoplay=true"
+            else -> "deezer://www.deezer.com/search/" + Uri.encode(query)
+        }
+        return try {
+            launch(Intent(Intent.ACTION_VIEW, Uri.parse(link)).setPackage(DEEZER))
+            when {
+                kind == "flow" -> "J'ouvre Deezer : touche « Flow » pour lancer ta radio."
+                hit != null -> "J'ouvre ${hit.label} sur Deezer."
+                else -> "J'ouvre la recherche « $query » sur Deezer."
+            }
+        } catch (e: ActivityNotFoundException) {
+            launch(ctx.packageManager.getLaunchIntentForPackage(DEEZER)!!)
+            "J'ouvre Deezer."
+        }
+    }
+
+    private fun playMusic(query: String, app: String, kind: String = "track"): String {
+        if (app == "deezer") return playDeezer(query, kind)
         val intent = Intent(MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH)
             .putExtra(SearchManager.QUERY, query)
             .putExtra(MediaStore.EXTRA_MEDIA_FOCUS, "vnd.android.cursor.item/*")
