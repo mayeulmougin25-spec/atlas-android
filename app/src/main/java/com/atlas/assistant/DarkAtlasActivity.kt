@@ -8,15 +8,21 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
 import android.os.Environment
+import android.os.Handler
+import android.os.Looper
 import android.view.Gravity
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.webkit.ConsoleMessage
 import android.webkit.CookieManager
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.URLUtil
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebStorage
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.FrameLayout
 import android.widget.TextView
 import android.widget.Toast
 import java.net.HttpURLConnection
@@ -34,6 +40,11 @@ class DarkAtlasActivity : Activity() {
     private lateinit var web: WebView
     private var session: String? = null
     private var fileCallback: ValueCallback<Array<Uri>>? = null
+    private lateinit var status: TextView
+    private val ui = Handler(Looper.getMainLooper())
+    private val errors = mutableListOf<String>()
+    private var ready = false
+    private var checks = 0
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -56,10 +67,18 @@ class DarkAtlasActivity : Activity() {
                     return true
                 }
                 override fun onReceivedError(view: WebView, code: Int, desc: String?, url: String?) {
-                    message("Impossible de joindre Atlas sur le PC ($desc). Vérifie que le PC est allumé et sur le même Wi-Fi.")
+                    message("Impossible de joindre Atlas sur le PC ($desc).\n\nAdresse utilisée : ${prefs.pcUrl}\n\nVérifie que le PC est allumé, qu'Atlas tourne et que le téléphone est sur le même Wi-Fi (ou Tailscale).")
+                }
+                override fun onReceivedHttpError(view: WebView, req: WebResourceRequest, resp: WebResourceResponse) {
+                    errors += "HTTP ${resp.statusCode} : ${req.url.path}"
                 }
             }
             webChromeClient = object : WebChromeClient() {
+                override fun onConsoleMessage(m: ConsoleMessage): Boolean {
+                    if (m.messageLevel() == ConsoleMessage.MessageLevel.ERROR)
+                        errors += "JS ligne ${m.lineNumber()} : ${m.message()}"
+                    return true
+                }
                 // Bouton « joindre un fichier » de la page.
                 override fun onShowFileChooser(view: WebView, cb: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean {
                     fileCallback?.onReceiveValue(null)
@@ -82,7 +101,16 @@ class DarkAtlasActivity : Activity() {
                 }
             }
         }
-        setContentView(web)
+        status = TextView(this).apply {
+            text = "Connexion à Atlas sur le PC…\n${prefs.pcUrl}"
+            setTextColor(Color.parseColor("#fda4af")); textSize = 15f
+            gravity = Gravity.CENTER; setPadding(48, 48, 48, 48)
+            setBackgroundColor(Color.parseColor("#0a0306"))
+        }
+        setContentView(FrameLayout(this).apply {
+            addView(web, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+            addView(status, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        })
 
         // La liaison peut demander un appel réseau : hors du fil principal.
         Thread {
@@ -94,9 +122,42 @@ class DarkAtlasActivity : Activity() {
                 } else {
                     session = token
                     web.loadUrl(prefs.pcUrl + "/#session=" + Uri.encode(token) + "&dark=1")
+                    ui.postDelayed({ watch() }, 1000)
                 }
             }
         }.start()
+    }
+
+    /** Vérifie que la page d'Atlas a bien démarré en Dark Atlas ; sinon, explique ce qui bloque. */
+    private fun watch() {
+        if (ready || isFinishing || isDestroyed) return
+        web.evaluateJavascript(
+            "(function(){try{if(typeof DARK==='undefined')return 'nojs';if(DARK)return 'dark';" +
+            "var l=document.getElementById('login');if(l&&getComputedStyle(l).display!=='none')return 'login';" +
+            "return 'wait'}catch(e){return 'err '+e}})()"
+        ) { raw ->
+            val state = raw?.trim('"') ?: "null"
+            when {
+                state == "dark" -> { ready = true; status.visibility = android.view.View.GONE }
+                state == "login" -> {
+                    ready = true
+                    Prefs(this).pcSession = ""   // jeton refusé : il sera redemandé avec le code de liaison
+                    message("Le PC a refusé la connexion de ce téléphone.\n\nDans les Réglages d'Atlas, entre à nouveau le code de liaison affiché par Atlas sur le PC, puis rouvre Dark Atlas.")
+                }
+                ++checks >= 25 -> {
+                    ready = true
+                    val why = when {
+                        state == "nojs" -> "La page d'Atlas n'a pas pu démarrer sur ce téléphone (mets à jour « Android System WebView » et Chrome dans le Play Store)."
+                        state == "wait" -> "La page s'est ouverte mais Dark Atlas ne s'est pas lancé. Vérifie qu'Atlas sur le PC est à jour (v1.0.62 ou plus) : redémarre Atlas sur le PC."
+                        state == "null" -> "La page d'Atlas ne se charge pas depuis le téléphone."
+                        else -> "État : $state"
+                    }
+                    message(why + "\n\nAdresse : ${Prefs(this).pcUrl}" +
+                        if (errors.isEmpty()) "" else "\n\nDétails :\n" + errors.takeLast(4).joinToString("\n"))
+                }
+                else -> ui.postDelayed({ watch() }, 750)
+            }
+        }
     }
 
     private fun message(text: String) {
@@ -123,6 +184,7 @@ class DarkAtlasActivity : Activity() {
     }
 
     override fun onDestroy() {
+        ui.removeCallbacksAndMessages(null)
         // Navigation privée : le PC oublie la conversation, le téléphone efface tout.
         val url = Prefs(this).pcUrl
         session?.let { token ->

@@ -160,14 +160,16 @@
   #state { margin-top: 10px; font-size: 12px; letter-spacing: .3em; text-transform: uppercase; color: var(--muted); min-height: 18px; }
 
   /* --- Conversation : colonne centrée, Atlas sans bulle, toi en bulle à droite --- */
-  /* Barres de défilement fines aux couleurs d'Atlas (cyan, rouge en Dark Atlas) */
-  * { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--cyan) 45%, transparent) transparent; }
-  ::-webkit-scrollbar { width: 8px; height: 8px; }
-  ::-webkit-scrollbar-track { background: transparent; }
-  ::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--cyan) 35%, transparent); border-radius: 8px;
-    border: 2px solid transparent; background-clip: padding-box; }
-  ::-webkit-scrollbar-thumb:hover { background: color-mix(in srgb, var(--cyan) 70%, transparent); background-clip: padding-box; }
+  /* Barres de défilement aux couleurs d'Atlas (cyan, rouge en Dark Atlas), toujours visibles et faciles à attraper.
+     Pas de scrollbar-width / scrollbar-color : sur Edge ils remplacent ce style par une barre fine qui se cache. */
+  :root { --sb-thumb: rgba(56, 189, 248, .6); --sb-thumb-hover: rgba(56, 189, 248, .8); --sb-track: rgba(255, 255, 255, .04); }
+  body.dark-atlas { --sb-thumb: rgba(225, 29, 72, .65); --sb-thumb-hover: rgba(251, 113, 133, .85); --sb-track: rgba(225, 29, 72, .06); }
+  ::-webkit-scrollbar { width: 12px; height: 12px; }
+  ::-webkit-scrollbar-track { background: var(--sb-track); border-radius: 12px; }
+  ::-webkit-scrollbar-thumb { background: var(--sb-thumb); border-radius: 12px; border: 3px solid transparent; background-clip: padding-box; min-height: 40px; }
+  ::-webkit-scrollbar-thumb:hover, ::-webkit-scrollbar-thumb:active { background: var(--sb-thumb-hover); background-clip: padding-box; border-width: 2px; }
   ::-webkit-scrollbar-corner { background: transparent; }
+  ::-webkit-scrollbar-button { display: none; }
   /* Pendant qu'Atlas répond : envoi impossible, le texte tapé reste dans la zone */
   body.busy #send { opacity: .4; cursor: not-allowed; }
   #form.refus { animation: refus .35s; }
