@@ -160,6 +160,18 @@
   #state { margin-top: 10px; font-size: 12px; letter-spacing: .3em; text-transform: uppercase; color: var(--muted); min-height: 18px; }
 
   /* --- Conversation : colonne centrée, Atlas sans bulle, toi en bulle à droite --- */
+  /* Barres de défilement fines aux couleurs d'Atlas (cyan, rouge en Dark Atlas) */
+  * { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--cyan) 45%, transparent) transparent; }
+  ::-webkit-scrollbar { width: 8px; height: 8px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--cyan) 35%, transparent); border-radius: 8px;
+    border: 2px solid transparent; background-clip: padding-box; }
+  ::-webkit-scrollbar-thumb:hover { background: color-mix(in srgb, var(--cyan) 70%, transparent); background-clip: padding-box; }
+  ::-webkit-scrollbar-corner { background: transparent; }
+  /* Pendant qu'Atlas répond : envoi impossible, le texte tapé reste dans la zone */
+  body.busy #send { opacity: .4; cursor: not-allowed; }
+  #form.refus { animation: refus .35s; }
+  @keyframes refus { 20%,60% { transform: translateX(-6px); } 40%,80% { transform: translateX(6px); } }
   #log { flex: 1; overflow-y: auto; padding: 10px 16px 24px; scroll-behavior: smooth; }
   /* Projets et Atlas Code */
   .side-nav { display: flex; flex-direction: column; padding: 0 8px 4px; }
@@ -476,6 +488,9 @@ const log = $("log"), core = $("core"), stateEl = $("state");
 // Chaque appareil garde un jeton de session : administrateur (Google ou code de liaison) ou invité.
 const hashParams = new URLSearchParams(location.hash.slice(1));
 const hashCode = hashParams.get("code");
+const hashSession = hashParams.get("session");   // ouvert depuis l'appli Android (session déjà liée)
+const hashDark = hashParams.get("dark") === "1";
+if (hashSession) localStorage.setItem("atlas_session", hashSession);
 if (location.hash) history.replaceState(null, "", "/");
 localStorage.removeItem("atlas_code");  // ancienne version
 let SESSION = localStorage.getItem("atlas_session") || "";
@@ -1085,7 +1100,18 @@ input.addEventListener("input", autoGrow);
 input.addEventListener("keydown", (e) => {
   if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("form").requestSubmit(); }
 });
-$("form").onsubmit = (e) => { e.preventDefault(); const t = input.value; input.value = ""; autoGrow(); send(t); };
+$("form").onsubmit = (e) => {
+  e.preventDefault();
+  if (busy || input.disabled) {   // Atlas n'a pas fini : on garde le texte et on le signale
+    const f = $("form"); f.classList.remove("refus"); void f.offsetWidth; f.classList.add("refus");
+    setState("thinking", "Attends la fin de la réponse d'Atlas…");
+    return;
+  }
+  const t = input.value; if (!t.trim() && !pending.length) return;
+  input.value = ""; autoGrow(); send(t);
+};
+// Le bouton d'envoi est grisé tant qu'Atlas répond.
+setInterval(() => document.body.classList.toggle("busy", busy), 150);
 
 // ---------- Historique ----------
 function dayGroup(ts) {
@@ -1870,6 +1896,7 @@ async function start() {
     }
     if (ME.role === "admin") setInterval(pollEvents, 4000);
     setInterval(pollSync, 15000);
+    if (hashDark && ME.role === "admin") enterDark();
   } catch (e) { if (e.message !== "401") showLogin("Impossible de joindre Atlas : " + e.message); }
 }
 

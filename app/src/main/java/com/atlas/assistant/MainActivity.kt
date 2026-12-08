@@ -311,6 +311,9 @@ class MainActivity : Activity() {
         drawer.addView(drawerItem(R.drawable.ic_code, "Atlas Code") {
             openDrawer(false); startActivity(Intent(this, ProjectsActivity::class.java).putExtra("kind", "code"))
         })
+        drawer.addView(drawerItem(R.drawable.ic_moon, "Dark Atlas") {
+            openDrawer(false); startActivity(Intent(this, DarkAtlasActivity::class.java))
+        })
         drawer.addView(TextView(this).apply {
             text = "Récents"; setTextColor(MUTED); textSize = 12f; setPadding(dp(20), dp(10), 0, dp(2))
         })
