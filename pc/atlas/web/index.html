@@ -2010,5 +2010,9 @@ start();
   appliquer();
 })();
 </script>
+<script>
+// La molette (et le pincement du pavé tactile) ne zoome plus la page : elle sert seulement à défiler.
+window.addEventListener("wheel", (e) => { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
+</script>
 </body>
 </html>

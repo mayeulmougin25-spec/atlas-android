@@ -266,7 +266,7 @@ class Bulle:
                     r"C:\Program Files\Microsoft\Edge\Application\msedge.exe"):
             if exe:
                 try:
-                    subprocess.Popen([exe, f"--app={url}", "--window-size=1200,850"])
+                    subprocess.Popen([exe, f"--app={url}", "--disable-pinch", "--window-size=1200,850"])
                     return
                 except OSError:
                     continue

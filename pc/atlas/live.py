@@ -169,7 +169,7 @@ def open_window(url: str) -> bool:
     import ctypes
     sw, sh = ctypes.windll.user32.GetSystemMetrics(0), ctypes.windll.user32.GetSystemMetrics(1)
     x, y = sw - WIDTH - 16, sh - HEIGHT - 64
-    subprocess.Popen([exe, f"--app={url}", f"--window-size={WIDTH},{HEIGHT}", f"--window-position={x},{y}"])
+    subprocess.Popen([exe, f"--app={url}", "--disable-pinch", f"--window-size={WIDTH},{HEIGHT}", f"--window-position={x},{y}"])
     threading.Thread(target=_keep_on_top, args=(x, y), daemon=True).start()
     return True
 

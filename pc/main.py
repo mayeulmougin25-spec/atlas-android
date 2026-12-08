@@ -51,7 +51,7 @@ def open_window(url: str):
         ]
         for exe in candidates:
             if exe and Path(exe).exists():
-                subprocess.Popen([exe, f"--app={url}", "--window-size=1200,850"])
+                subprocess.Popen([exe, f"--app={url}", "--disable-pinch", "--window-size=1200,850"])
                 return
     webbrowser.open(url)
 
