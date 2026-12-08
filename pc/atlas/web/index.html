@@ -109,6 +109,31 @@
   #dark-dl { color: var(--muted); }
   body.dark-atlas #engine, body.dark-atlas #engine-badge, body.dark-atlas #attach,
   body.dark-atlas #live-btn, body.dark-atlas #ctx-bar, body.dark-atlas #setup-banner { display: none !important; }
+  #dk-modal { position: fixed; inset: 0; background: rgba(0, 0, 0, .62); display: none; align-items: center;
+    justify-content: center; z-index: 60; }
+  #dk-modal .dk-box { width: min(660px, 94vw); max-height: 86vh; overflow: auto; background: #12050b;
+    border: 1px solid rgba(225, 29, 72, .45); border-radius: 14px; padding: 18px 20px; color: var(--text); }
+  #dk-modal h3 { margin: 0 0 8px; color: #fb7185; letter-spacing: .04em; }
+  #dk-modal h4 { margin: 16px 0 6px; }
+  #dk-modal label { display: block; margin: 10px 0 4px; color: var(--muted); font-size: 13px; }
+  #dk-modal textarea, #dk-modal select { width: 100%; background: #07030a; color: var(--text); font: inherit;
+    border: 1px solid rgba(225, 29, 72, .35); border-radius: 8px; padding: 8px; }
+  #dk-modal textarea { min-height: 70px; resize: vertical; }
+  #dk-modal .dk-note { color: var(--muted); font-size: 13px; margin: 6px 0; }
+  #dk-modal .dk-row { display: flex; gap: 10px; flex-wrap: wrap; align-items: end; }
+  #dk-modal .dk-row > div { flex: 1; min-width: 160px; }
+  #dk-modal .dk-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; flex-wrap: wrap; }
+  #dk-modal button { background: none; color: var(--text); border: 1px solid rgba(225, 29, 72, .45);
+    border-radius: 8px; padding: 7px 12px; font: inherit; cursor: pointer; }
+  #dk-modal button.dk-main { background: #be123c; border-color: #be123c; color: #fff; }
+  #dk-modal button:disabled { opacity: .45; cursor: default; }
+  #dk-modal .dk-bar { height: 8px; border-radius: 99px; background: #2a0a14; overflow: hidden; margin: 8px 0; }
+  #dk-modal .dk-bar i { display: block; height: 100%; background: linear-gradient(90deg, #be123c, #fb7185); }
+  #dk-modal .dk-ex { border: 1px solid rgba(225, 29, 72, .25); border-radius: 10px; padding: 8px 10px; margin: 6px 0;
+    font-size: 13px; display: flex; gap: 10px; align-items: start; }
+  #dk-modal .dk-ex div { flex: 1; white-space: pre-wrap; word-break: break-word; }
+  #dk-modal a { color: #fb7185; }
+  #dk-modal .dk-ok { color: var(--ok); } #dk-modal .dk-err { color: var(--danger); white-space: pre-wrap; }
   #greet { margin: 14px 0 0; font-size: 27px; font-weight: 600; color: var(--text); }
   #greet .who { color: var(--cyan-soft); }
   #core-wrap { display: flex; flex-direction: column; align-items: center; }
@@ -400,6 +425,7 @@
       <span class="spacer"></span>
       <select id="dark-model" title="Modèle local sans filtre"></select>
       <span id="dark-dl"></span>
+      <button type="button" id="dark-train" title="Entraîner les modèles sur tes exemples gardés">Entraîner</button>
       <button type="button" id="dark-clear" title="Effacer cette conversation privée">Effacer</button>
       <button type="button" id="dark-quit" title="Revenir à Atlas (la conversation privée est oubliée)">Quitter</button>
     </div>
@@ -436,6 +462,7 @@
 
 <div id="drop">Dépose tes fichiers ici</div>
 <div id="viewer" onclick="this.style.display='none'"><img alt=""></div>
+<div id="dk-modal" onclick="if (event.target === this) dkClose()"><div class="dk-box"></div></div>
 
 <script>
 const $ = (id) => document.getElementById(id);
@@ -741,6 +768,12 @@ function addMessage(who, text, extra = {}) {
       const tag = document.createElement("span"); tag.className = "engine-tag";
       tag.textContent = "Dark · " + (DARK_NAMES[extra.model] || extra.model || "local");
       bar.prepend(tag);
+      if (!extra.error && extra.question) {
+        const kb = document.createElement("button"); kb.innerHTML = "👍 Garder";
+        kb.title = "Garder cet échange pour entraîner les modèles (tu peux corriger la réponse)";
+        kb.onclick = () => keepExample(extra.question, text, extra.model, kb);
+        bar.append(kb);
+      }
     // Réponse d'un modèle gratuit du PC : on l'indique, et on propose de la refaire avec Claude
     } else if (extra.engine && extra.engine !== "claude") {
       const who = extra.engine === "mistral" ? (STATUS.mistral_model || "Mistral") : (STATUS.local_model || "modèle local");
@@ -1603,8 +1636,8 @@ async function enterDark() {
 }
 async function exitDark(reload = true) {
   if (!DARK) return;
-  DARK = false; clearTimeout(darkTimer);
-  activeTalk?.cancel();
+  DARK = false; clearTimeout(darkTimer); clearTimeout(trainTimer);
+  activeTalk?.cancel(); input.disabled = false; dkClose();
   document.body.classList.remove("dark-atlas");
   try { await api("/api/dark/forget", {}); } catch {}
   log.innerHTML = "";
@@ -1631,7 +1664,12 @@ async function refreshDark() {
   const cur = st.modeles.find(m => m.id === sel.value) || st.modeles[0];
   const dl = $("dark-dl"); dl.innerHTML = "";
   let enCours = false;
-  if (!st.ollama) {
+  input.disabled = !!st.entrainement;
+  input.placeholder = st.entrainement ? "Entraînement en cours : arrête-le pour discuter." : "Écris à Dark Atlas…";
+  if (st.entrainement) {
+    enCours = true;
+    dl.textContent = "Entraînement en cours…";
+  } else if (!st.ollama) {
     dl.textContent = "Ollama n'est pas lancé sur ce PC (ollama.com).";
   } else if (cur.telechargement && cur.telechargement.etat === "en cours") {
     enCours = true;
@@ -1647,6 +1685,144 @@ async function refreshDark() {
   }
   if (st.modeles.some(m => m.telechargement?.etat === "en cours") || enCours) darkTimer = setTimeout(refreshDark, 2000);
 }
+// ---------- Dark Atlas : exemples gardés et entraînement ----------
+let trainTimer = null;
+function dkClose() { $("dk-modal").style.display = "none"; clearTimeout(trainTimer); }
+function dkOpen(html) {
+  const box = $("dk-modal").querySelector(".dk-box");
+  box.innerHTML = html; $("dk-modal").style.display = "flex";
+  return box;
+}
+function keepExample(question, answer, model, btn) {
+  const box = dkOpen(`<h3>👍 Garder pour l'entraînement</h3>
+    <p class="dk-note">C'est la seule chose que Dark Atlas enregistre (sur ce PC), et seulement quand tu cliques.
+    Corrige la réponse si tu veux : le modèle apprendra la version corrigée.</p>
+    <label>Ta question</label><textarea id="dk-q"></textarea>
+    <label>La réponse idéale</label><textarea id="dk-a" style="min-height:180px"></textarea>
+    <div class="dk-actions"><button id="dk-cancel">Annuler</button><button class="dk-main" id="dk-save">Garder</button></div>`);
+  box.querySelector("#dk-q").value = question; box.querySelector("#dk-a").value = answer;
+  box.querySelector("#dk-cancel").onclick = dkClose;
+  box.querySelector("#dk-save").onclick = async () => {
+    try {
+      await api("/api/dark/examples", { question: box.querySelector("#dk-q").value, answer: box.querySelector("#dk-a").value, model: model || "" });
+      dkClose(); if (btn) { btn.innerHTML = "✓ Gardé"; btn.disabled = true; }
+    } catch (e) { alert(e.message); }
+  };
+}
+async function showExamples() {
+  const { exemples } = await api("/api/dark/examples");
+  const box = dkOpen(`<h3>Exemples gardés (${exemples.length})</h3>
+    <p class="dk-note">Chaque entraînement utilise tous ces exemples.</p><div id="dk-list"></div>
+    <div class="dk-actions"><button id="dk-del-all" ${exemples.length ? "" : "disabled"}>Tout supprimer</button><button class="dk-main" id="dk-back">Retour</button></div>`);
+  const list = box.querySelector("#dk-list");
+  if (!exemples.length) list.innerHTML = `<p class="dk-note">Aucun exemple pour l'instant : clique sur « 👍 Garder » sous une réponse.</p>`;
+  for (const ex of exemples) {
+    const row = document.createElement("div"); row.className = "dk-ex";
+    const q = ex.messages[0].content, r = ex.messages[1].content;
+    row.innerHTML = `<div><b>${esc(q.length > 160 ? q.slice(0, 157) + "…" : q)}</b>\n${esc(r.length > 260 ? r.slice(0, 257) + "…" : r)}</div>`;
+    const del = document.createElement("button"); del.innerHTML = ic("trash"); del.title = "Supprimer cet exemple";
+    del.onclick = async () => { await api("/api/dark/examples/" + ex.id, undefined, "DELETE"); showExamples(); };
+    row.appendChild(del); list.appendChild(row);
+  }
+  box.querySelector("#dk-back").onclick = openTrain;
+  box.querySelector("#dk-del-all").onclick = async () => {
+    if (!confirm("Supprimer tous les exemples gardés ?")) return;
+    await api("/api/dark/examples/tous", undefined, "DELETE"); showExamples();
+  };
+}
+const PHASES = { installation: "Installation des outils (une seule fois)", chargement: "Chargement du modèle de base",
+  entrainement: "Entraînement", fusion: "Fusion du modèle", import: "Ajout dans Ollama" };
+function duree(min) { return min < 60 ? `${min} min` : `${min / 60} h`; }
+async function openTrain() {
+  clearTimeout(trainTimer);
+  let st;
+  try { st = await api("/api/dark/train"); } catch (e) { return alert(e.message); }
+  if ($("dk-modal").style.display === "none" && openTrain.opened) return;
+  openTrain.opened = true;
+  const box = $("dk-modal").querySelector(".dk-box");
+  const keepBase = box.querySelector("#dk-base")?.value, keepMin = box.querySelector("#dk-min")?.value;
+  if (st.en_cours) {
+    const reste = st.fin_prevue ? Math.max(0, Math.round((st.fin_prevue - Date.now() / 1000) / 60)) : null;
+    dkOpen(`<h3>Entraînement en cours</h3>
+      <p><b>${esc(PHASES[st.phase] || st.phase)}</b> · ${esc(st.message || "")}</p>
+      <div class="dk-bar"><i style="width:${st.pourcent || 0}%"></i></div>
+      <p class="dk-note">${st.total ? `Étape ${st.etape} / ${st.total} · ` : ""}${st.perte != null ? `Perte : ${st.perte} (plus c'est bas, mieux il imite tes exemples) · ` : ""}${reste != null && st.phase === "entrainement" ? `Encore ${reste} min au plus` : ""}</p>
+      <p class="dk-note">Dark Atlas est en pause pendant l'entraînement. « Arrêter » garde ce qui a déjà été appris
+      (la fusion et l'ajout dans Ollama prennent encore quelques minutes).</p>
+      <div class="dk-actions"><button id="dk-close">Fermer</button><button class="dk-main" id="dk-stop">Arrêter</button></div>`);
+    box.querySelector("#dk-close").onclick = dkClose;
+    box.querySelector("#dk-stop").onclick = async () => { await api("/api/dark/train/stop", {}); openTrain(); };
+    trainTimer = setTimeout(openTrain, 2500);
+    refreshDark();
+    return;
+  }
+  const n = st.nb_exemples, assez = n >= st.min_exemples;
+  const bases = st.bases.map(b => `<option value="${esc(b.id)}">${esc(b.nom)}</option>`).join("");
+  const durees = st.durees.map(m => `<option value="${m}" ${m === 60 ? "selected" : ""}>${duree(m)}</option>`).join("");
+  const gpuTxt = st.gpu ? `${esc(st.gpu.nom)} (${st.gpu.vram_go} Go)` : "aucune carte NVIDIA";
+  const dernier = st.phase === "fini" ? `<p class="dk-ok">${esc(st.message)}</p>` : st.phase === "erreur" ? `<p class="dk-err">${esc(st.message)}</p>` : "";
+  const perso = Object.entries(st.perso || {}).map(([k, v]) => `${esc(v.nom)} (${v.exemples} exemples, ${new Date(v.date * 1000).toLocaleDateString("fr-FR")})`).join("<br>");
+  let html = `<h3>Entraîner Dark Atlas</h3>${dernier}
+    <p>Exemples gardés : <b>${n}</b> ${assez ? "" : `(il en faut au moins ${st.min_exemples})`} · <a href="#" id="dk-see">voir / supprimer</a></p>
+    <p class="dk-note">Le modèle apprend à répondre comme dans tes exemples (style, français, ce qu'il sait de toi).
+    Il ne devient pas plus intelligent, et entraîner plus longtemps sur les mêmes exemples ne sert à rien.</p>
+    ${perso ? `<p class="dk-note">Déjà entraînés : ${perso}</p>` : ""}
+    <div class="dk-row"><div><label>Modèle à entraîner</label><select id="dk-base">${bases}</select></div>
+    <div><label>Durée maximale</label><select id="dk-min">${durees}</select></div></div>
+    <p class="dk-note">Carte graphique : <b>${gpuTxt}</b></p>`;
+  if (st.local_possible) {
+    html += `<p class="dk-note">L'entraînement se fait sur ce PC. La première fois, Atlas télécharge les outils (~5 Go) et le
+      modèle complet (~16 Go) : prévois environ 40 Go libres. Dark Atlas est en pause pendant l'entraînement.</p>
+      <div class="dk-actions"><button id="dk-close">Fermer</button><button class="dk-main" id="dk-go" ${assez ? "" : "disabled"}>Lancer l'entraînement</button></div>`;
+  } else {
+    html += `<p class="dk-note">${st.gpu ? `Il faut au moins ${st.vram_min} Go sur la carte graphique.` : "Sans carte NVIDIA, ce PC ne peut pas entraîner un modèle."}
+      Atlas prépare donc l'entraînement sur <b>Google Colab</b> (gratuit, avec une carte graphique de Google) :</p>
+      <ol class="dk-note">
+        <li>Télécharge le notebook ci-dessous (il contient tes exemples).</li>
+        <li>Sur <a href="https://colab.research.google.com" target="_blank" rel="noopener">colab.research.google.com</a> : Fichier &gt; Importer un notebook, puis suis les étapes en haut du notebook (~1 h 30).</li>
+        <li>Mets le fichier <b>.gguf</b> obtenu (dans ton Google Drive) dans le dossier d'import :<br><code>${esc(st.dossier_import)}</code></li>
+        <li>Clique sur « Importer ».</li>
+      </ol>
+      <p class="dk-note">Tes exemples sont alors envoyés chez Google (dans ton compte Colab), pas seulement gardés sur ce PC.</p>
+      <p class="dk-note">Fichiers à importer : ${st.a_importer.length ? esc(st.a_importer.join(", ")) : "aucun pour l'instant"}</p>
+      <div class="dk-actions"><button id="dk-close">Fermer</button>${ME?.is_local ? `<button id="dk-folder">Ouvrir le dossier d'import</button>` : ""}
+        <button id="dk-import" ${st.a_importer.length ? "" : "disabled"}>Importer</button>
+        <button class="dk-main" id="dk-colab" ${assez ? "" : "disabled"}>Télécharger le notebook</button></div>`;
+  }
+  dkOpen(html);
+  if (keepBase) box.querySelector("#dk-base").value = keepBase;
+  if (keepMin) box.querySelector("#dk-min").value = keepMin;
+  const val = () => ({ base: box.querySelector("#dk-base").value, minutes: Number(box.querySelector("#dk-min").value) });
+  box.querySelector("#dk-see").onclick = (e) => { e.preventDefault(); showExamples(); };
+  box.querySelector("#dk-close").onclick = dkClose;
+  const go = box.querySelector("#dk-go");
+  if (go) go.onclick = async () => {
+    if (!confirm("Lancer l'entraînement ? Dark Atlas sera en pause jusqu'à la fin (ou jusqu'à ce que tu l'arrêtes).")) return;
+    try { await api("/api/dark/train", val()); } catch (e) { return alert(e.message); }
+    openTrain();
+  };
+  const colab = box.querySelector("#dk-colab");
+  if (colab) colab.onclick = async () => {
+    const v = val();
+    try {
+      const res = await fetch(`/api/dark/train/colab?base=${encodeURIComponent(v.base)}&minutes=${v.minutes}`, { headers: { "X-Atlas-Session": SESSION } });
+      if (!res.ok) { let m = await res.text(); try { m = JSON.parse(m).detail || m; } catch {} throw new Error(m); }
+      const a = document.createElement("a"); a.href = URL.createObjectURL(await res.blob());
+      a.download = (res.headers.get("Content-Disposition") || "").match(/filename="([^"]+)"/)?.[1] || "Dark_Atlas.ipynb";
+      a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    } catch (e) { alert(e.message); }
+  };
+  const folder = box.querySelector("#dk-folder");
+  if (folder) folder.onclick = () => api("/api/dark/train/open-folder", {}).catch(e => alert(e.message));
+  const imp = box.querySelector("#dk-import");
+  if (imp) imp.onclick = async () => {
+    imp.disabled = true; imp.textContent = "Import en cours…";
+    try { await api("/api/dark/train/import", {}); } catch (e) { alert(e.message); }
+    openTrain(); refreshDark();
+  };
+}
+$("dark-train").onclick = () => { openTrain.opened = false; openTrain(); };
+
 $("dark-model").onchange = () => { localStorage.setItem("atlas_dark_model", $("dark-model").value); refreshDark(); };
 $("dark-quit").onclick = () => exitDark();
 $("dark-clear").onclick = async () => {

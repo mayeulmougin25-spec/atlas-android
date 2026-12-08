@@ -20,7 +20,20 @@ MODELES = [
     {"id": "huihui_ai/qwen2.5-abliterate:7b", "nom": "Qwen 2.5 abliterated",
      "desc": "Mécanisme de refus retiré (7B, ~4,7 Go)"},
 ]
-IDS = {m["id"] for m in MODELES}
+
+
+def modeles() -> list[dict]:
+    """Les modèles de base + ceux que tu as entraînés (« … · perso »)."""
+    from . import entrainement
+    out = list(MODELES)
+    for mid, info in entrainement.perso().items():
+        out.append({"id": mid, "nom": info.get("nom", mid), "perso": True,
+                    "desc": f"Entraîné sur {info.get('exemples', '?')} de tes exemples"})
+    return out
+
+
+def ids() -> set[str]:
+    return {m["id"] for m in modeles()}
 
 CONSIGNE = (
     "Tu es Dark Atlas, le mode privé d'Atlas, l'assistant personnel de ton créateur. "
@@ -46,7 +59,7 @@ def _installes() -> set[str]:
     except Exception:
         return set()
     out = set()
-    for mid in IDS:
+    for mid in ids():
         complet = mid if ":" in mid else mid + ":latest"
         if complet in noms or mid in noms:
             out.add(mid)
@@ -54,20 +67,21 @@ def _installes() -> set[str]:
 
 
 def statut() -> dict:
+    from . import entrainement
     installes = _installes()
     try:
         _client().list()
         ollama_ok = True
     except Exception:
         ollama_ok = False
-    return {"ollama": ollama_ok,
+    return {"ollama": ollama_ok, "entrainement": entrainement.en_cours(),
             "modeles": [{**m, "installe": m["id"] in installes,
-                         "telechargement": telechargements.get(m["id"])} for m in MODELES]}
+                         "telechargement": telechargements.get(m["id"])} for m in modeles()]}
 
 
 def telecharger(mid: str):
     """Télécharge un modèle en arrière-plan (« ollama pull »), avec la progression."""
-    if mid not in IDS:
+    if mid not in {m["id"] for m in MODELES}:
         raise ValueError("modèle inconnu")
     if (telechargements.get(mid) or {}).get("etat") == "en cours":
         return
@@ -93,8 +107,12 @@ def oublier(user: str):
 
 def demander(user: str, texte: str, mid: str, on_event=None) -> dict:
     """Envoie la question au modèle local, en direct (on_event("delta", morceau))."""
-    if mid not in IDS:
+    from . import entrainement
+    if mid not in ids():
         return {"text": "Modèle inconnu.", "error": True, "actions": [], "files": []}
+    if entrainement.en_cours():
+        return {"text": "Un entraînement est en cours : arrête-le (bouton « Entraîner ») pour discuter.",
+                "error": True, "actions": [], "files": [], "engine": "dark"}
     with _lock:
         msgs = _conversations.setdefault(user, [])
         msgs.append({"role": "user", "content": texte})
@@ -131,4 +149,4 @@ def demander(user: str, texte: str, mid: str, on_event=None) -> dict:
     contenu = contenu.strip() or "…"
     with _lock:
         msgs.append({"role": "assistant", "content": contenu})
-    return {"text": contenu, "engine": "dark", "model": mid, "actions": [], "files": []}
+    return {"text": contenu, "engine": "dark", "model": mid, "question": texte, "actions": [], "files": []}

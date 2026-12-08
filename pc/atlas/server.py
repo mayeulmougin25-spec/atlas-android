@@ -15,7 +15,7 @@ from pathlib import Path
 
 from fastapi import Depends, FastAPI, File, Header, HTTPException, Query, Request, UploadFile
 from fastapi.encoders import jsonable_encoder
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, StreamingResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
@@ -616,6 +616,83 @@ def dark_chat(body: DarkChatIn, u: dict = Depends(admin)):
     if not text:
         raise HTTPException(400, "Message vide")
     return _stream(lambda ev: dark.demander(u["user"], text[:8000], body.model, on_event=ev))
+
+
+# Entraînement des modèles de Dark Atlas sur tes exemples
+from . import entrainement  # noqa: E402
+
+
+class DarkKeepIn(BaseModel):
+    question: str
+    answer: str
+    model: str = ""
+
+
+class DarkTrainIn(BaseModel):
+    base: str
+    minutes: float = 60
+
+
+@app.get("/api/dark/train")
+def dark_train_status(u: dict = Depends(admin)):
+    return entrainement.statut()
+
+
+@app.post("/api/dark/train")
+def dark_train(body: DarkTrainIn, u: dict = Depends(admin)):
+    try:
+        return entrainement.demarrer(body.base, max(5.0, min(body.minutes, 600.0)))
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@app.post("/api/dark/train/stop")
+def dark_train_stop(u: dict = Depends(admin)):
+    return entrainement.arreter()
+
+
+@app.post("/api/dark/train/import")
+def dark_train_import(u: dict = Depends(admin)):
+    try:
+        return entrainement.importer()
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@app.post("/api/dark/train/open-folder")
+def dark_train_folder(u: dict = Depends(local_admin)):
+    entrainement.ouvrir_dossier_import()
+    return {"ok": True, "folder": str(entrainement.IMPORTER)}
+
+
+@app.get("/api/dark/train/colab")
+def dark_train_colab(base: str, minutes: float = 60, u: dict = Depends(admin)):
+    try:
+        data = entrainement.notebook_colab(base, max(5.0, min(minutes, 600.0)))
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    nom = f"Dark_Atlas_{entrainement.BASES[base]['court']}.ipynb"
+    return Response(data, media_type="application/x-ipynb+json",
+                    headers={"Content-Disposition": f'attachment; filename="{nom}"'})
+
+
+@app.get("/api/dark/examples")
+def dark_examples(u: dict = Depends(admin)):
+    return {"exemples": entrainement.exemples()[::-1]}
+
+
+@app.post("/api/dark/examples")
+def dark_keep(body: DarkKeepIn, u: dict = Depends(admin)):
+    try:
+        return entrainement.garder(body.question, body.answer, body.model)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@app.delete("/api/dark/examples/{ex_id}")
+def dark_example_delete(ex_id: str, u: dict = Depends(admin)):
+    entrainement.supprimer(None if ex_id == "tous" else ex_id)
+    return {"ok": True}
 
 
 @app.post("/api/dark/forget")

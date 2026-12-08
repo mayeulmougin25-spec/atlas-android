@@ -36,6 +36,12 @@ Atlas est un assistant IA qui tourne sur ton PC Windows. Tu lui parles (ou tu lu
 
 **Dark Atlas (navigation privée, créateur seulement) :** menu de ton compte > « Dark Atlas ». Tu discutes avec des modèles locaux sans filtre qui tournent sur ton PC avec [Ollama](https://ollama.com) : **Dolphin 3** (réentraîné sans les refus) ou **Qwen 2.5 abliterated** (mécanisme de refus retiré). Un bouton les télécharge (~5 Go chacun). Rien n'est enregistré : pas d'historique, pas de mémoire, pas de synchronisation avec le téléphone, et la conversation est oubliée quand tu quittes. Claude n'intervient pas et ces modèles n'ont pas accès aux outils du PC. Ce sont de petits modèles : moins malins, plus lents sur un PC sans carte graphique, et ils inventent plus souvent : vérifie ce qu'ils disent.
 
+**Entraîner Dark Atlas :** sous une réponse de Dark Atlas, « 👍 Garder » enregistre l'échange (tu peux corriger la réponse) : c'est la seule chose que Dark Atlas enregistre, et seulement quand tu cliques. Avec au moins 20 exemples, le bouton « Entraîner » :
+- sur un PC avec une **carte NVIDIA (8 Go ou plus)** : entraîne directement sur le PC pendant la durée choisie (15 min à 4 h), puis ajoute « … · perso » dans la liste des modèles. La première fois, Atlas télécharge les outils (~5 Go) et le modèle complet (~16 Go) : prévois ~40 Go libres. Dark Atlas est en pause pendant l'entraînement ; « Arrêter » garde ce qui est déjà appris ;
+- **sans carte NVIDIA** : télécharge un notebook pour **Google Colab** (gratuit) qui contient tes exemples ; tu ramènes le fichier `.gguf` obtenu dans le dossier d'import puis tu cliques sur « Importer ».
+
+Le modèle apprend à répondre comme dans tes exemples (style, français, ce qu'il sait de toi) ; il ne devient pas plus intelligent.
+
 **Historique :** toutes tes conversations sont enregistrées (bouton ☰ à gauche). Tu peux en rouvrir une pour continuer, ou la supprimer.
 
 **Joindre des fichiers :** bouton 📎, ou glisse-dépose un fichier dans la fenêtre, ou colle une capture d'écran avec Ctrl+V.
