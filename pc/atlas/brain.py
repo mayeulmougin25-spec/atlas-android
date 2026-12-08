@@ -162,6 +162,48 @@ def build_system_prompt(voice: bool = False, role: str = "admin", user: str = "a
     return prompt
 
 
+_CJK = re.compile(r"[\u3000-\u303f\u3400-\u4dbf\u4e00-\u9fff\uff00-\uffef]")
+_TOOL_TAG = re.compile(r"<tool_call>\s*(\{.*?\})\s*</tool_call>", re.S)
+
+
+def _mostly_cjk(text: str) -> bool:
+    letters = [c for c in text if c.isalpha()]
+    return bool(letters) and sum(1 for c in letters if _CJK.match(c)) / len(letters) > 0.15
+
+
+def _strip_cjk(text: str) -> str:
+    """Retire les quelques caractères chinois qui traînent dans une réponse en français."""
+    if not _CJK.search(text):
+        return text
+    cleaned = re.sub(r"[ \t]*[\u3000-\u303f\u3400-\u4dbf\u4e00-\u9fff\uff00-\uffef]+[ \t]*", " ", text)
+    return re.sub(r"[ \t]{2,}", " ", cleaned).strip() or text
+
+
+def _text_tool_calls(content: str, names: set[str]):
+    """Appels d'outils écrits en texte (<tool_call>{...}</tool_call> ou JSON seul)."""
+    blocks = _TOOL_TAG.findall(content)
+    rest = _TOOL_TAG.sub("", content)
+    stripped = content.strip().strip("`").removeprefix("json").strip()
+    if not blocks and stripped.startswith("{") and stripped.endswith("}"):
+        blocks, rest = [stripped], ""
+    calls = []
+    for b in blocks:
+        try:
+            d = json.loads(b)
+        except ValueError:
+            continue
+        name = d.get("name") or (d.get("function") or {}).get("name")
+        args = d.get("arguments") or d.get("parameters") or (d.get("function") or {}).get("arguments") or {}
+        if isinstance(args, str):
+            try:
+                args = json.loads(args)
+            except ValueError:
+                args = {}
+        if name in names and isinstance(args, dict):
+            calls.append(ollama.Message.ToolCall(function=ollama.Message.ToolCall.Function(name=name, arguments=args)))
+    return (rest.strip(), calls) if calls else (content, [])
+
+
 def warm_up_local():
     """Au démarrage : charge le modèle du PC et lui fait lire une fois la consigne et la liste des
     outils. Ollama garde ce début en mémoire, donc la première vraie question part tout de suite."""
@@ -654,6 +696,7 @@ class Brain:
                 stream=True,
             )
 
+        retried_lang = False
         for _ in range(MAX_CODE_ROUNDS if self.is_code else MAX_TOOL_ROUNDS):
             content, tool_calls = "", []
             try:
@@ -673,11 +716,22 @@ class Brain:
                     self._emit("delta", m.content)
                 if m.tool_calls:
                     tool_calls += list(m.tool_calls)
+            if not tool_calls and not self.tools_unsupported:
+                # Certains modèles (Qwen) écrivent l'appel d'outil en texte au lieu de l'utiliser
+                content, tool_calls = _text_tool_calls(content, {t["function"]["name"] for t in tools})
+            if not tool_calls and not retried_lang and _mostly_cjk(content):
+                # Qwen repasse parfois au chinois : on lui redemande, une fois, en français
+                retried_lang = True
+                self._emit("reset")
+                self.native.append(ollama.Message(role="assistant", content=content))
+                self.native.append({"role": "user", "content": "Réponds uniquement en français, sans aucun "
+                                    "caractère chinois. Si tu voulais utiliser un outil, utilise-le."})
+                continue
             msg = ollama.Message(role="assistant", content=content, tool_calls=tool_calls or None)
             self.native.append(msg)
 
             if not msg.tool_calls:
-                return self._finish(engine, msg.content or "", actions)
+                return self._finish(engine, _strip_cjk(msg.content or ""), actions)
             self._emit("reset")
 
             calls = [{"id": None, "name": tc.function.name,
