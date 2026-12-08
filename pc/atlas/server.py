@@ -588,8 +588,10 @@ from . import dark  # noqa: E402
 
 
 class DarkChatIn(BaseModel):
-    text: str
+    text: str = ""
     model: str
+    attachments: list[str] = []
+    voice: bool = False
 
 
 class DarkPullIn(BaseModel):
@@ -613,9 +615,15 @@ def dark_pull(body: DarkPullIn, u: dict = Depends(admin)):
 @app.post("/api/dark/chat-stream")
 def dark_chat(body: DarkChatIn, u: dict = Depends(admin)):
     text = body.text.strip()
-    if not text:
+    if not text and not body.attachments:
         raise HTTPException(400, "Message vide")
-    return _stream(lambda ev: dark.demander(u["user"], text[:8000], body.model, on_event=ev))
+    return _stream(lambda ev: dark.demander(u["user"], text[:8000], body.model, on_event=ev,
+                                            fichiers=body.attachments, voix=body.voice))
+
+
+@app.post("/api/dark/confirm")
+def dark_confirm(body: ConfirmIn, u: dict = Depends(admin)):
+    return dark.confirmer(u["user"], body.id, body.approved)
 
 
 # Entraînement des modèles de Dark Atlas sur tes exemples

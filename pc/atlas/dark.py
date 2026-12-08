@@ -4,7 +4,8 @@
 - Navigation privée : rien n'est enregistré (pas d'historique, pas de mémoire, pas de
   synchronisation avec le téléphone). La conversation n'existe qu'en mémoire vive et
   disparaît quand on quitte Dark Atlas ou qu'on relance Atlas.
-- Ni Claude ni les outils d'Atlas : le modèle local discute, il n'agit pas sur le PC.
+- Jamais Claude : uniquement le modèle local choisi. Tous les outils d'Atlas restent disponibles
+  (sauf la mémoire), avec la même demande de confirmation pour les actions sensibles.
 """
 
 import threading
@@ -35,16 +36,22 @@ def modeles() -> list[dict]:
 def ids() -> set[str]:
     return {m["id"] for m in modeles()}
 
-CONSIGNE = (
+CONSIGNE = (   # consigne courte utilisée pour l'entraînement
     "Tu es Dark Atlas, le mode privé d'Atlas, l'assistant personnel de ton créateur. "
     "Tu parles français et tu le tutoies. Réponds de façon directe et franche, sans morale "
     "ni avertissements inutiles. Si tu ne sais pas quelque chose, dis-le au lieu d'inventer."
 )
-MAX_TOURS = 30           # on oublie le début des très longues conversations
-CTX = 8192
 GARDER = "10m"           # libère la mémoire 10 minutes après la dernière question
 
-_conversations: dict[str, list[dict]] = {}   # par utilisateur, en mémoire vive seulement
+_cerveaux: dict = {}                         # par utilisateur, en mémoire vive seulement
+_envois: dict[str, list[str]] = {}           # fichiers envoyés pendant la session privée
+OUTILS_RETIRES = ("remember", "forget")      # la mémoire d'Atlas n'est pas modifiée en privé
+CONSIGNE_PRIVEE = (
+    "\n\nMODE DARK ATLAS (navigation privée) : rien de cette conversation n'est enregistré et "
+    "tu ne mémorises rien. Tu tournes sur un modèle local sans filtre. Réponds de façon directe "
+    "et franche, sans morale ni avertissements inutiles. Si tu ne sais pas quelque chose, dis-le "
+    "au lieu d'inventer."
+)
 _lock = threading.Lock()
 telechargements: dict[str, dict] = {}        # id -> {"etat", "pourcent", "message"}
 
@@ -100,13 +107,44 @@ def telecharger(mid: str):
     threading.Thread(target=run, daemon=True, name="atlas-dark-pull").start()
 
 
+def _cerveau(user: str, mid: str):
+    """Le cerveau d'Atlas, en version privée : modèle local sans filtre, jamais Claude,
+    rien d'enregistré, pas d'outil de mémoire. Tous les autres outils restent disponibles."""
+    from .brain import Brain
+    b = _cerveaux.get(user)
+    if b is None:
+        b = Brain(user=user, role="admin")
+        b.ephemeral = True                    # pas d'historique, pas de synchro avec le téléphone
+        b.allow_paid = False                  # jamais Claude
+        b.forced_engine = "local"             # pas de cerveau de secours
+        b.excluded_tools = set(OUTILS_RETIRES)
+        b.local_keep_alive = GARDER
+        b.extra_prompt = CONSIGNE_PRIVEE
+        _cerveaux[user] = b
+    if b.local_model != mid:
+        b.local_model = mid
+        b.tools_unsupported = False
+    return b
+
+
 def oublier(user: str):
+    """Quitter Dark Atlas : la conversation et les fichiers envoyés pendant la session disparaissent."""
+    from . import attachments
     with _lock:
-        _conversations.pop(user, None)
+        _cerveaux.pop(user, None)
+        envoyes = _envois.pop(user, [])
+    for fid in envoyes:
+        try:
+            f = attachments.find(fid)
+            if f:
+                f.unlink(missing_ok=True)
+        except Exception:
+            pass
 
 
-def demander(user: str, texte: str, mid: str, on_event=None) -> dict:
-    """Envoie la question au modèle local, en direct (on_event("delta", morceau))."""
+def demander(user: str, texte: str, mid: str, on_event=None, fichiers: list[str] | None = None,
+             voix: bool = False) -> dict:
+    """Envoie la demande au cerveau privé, en direct (on_event("delta", morceau))."""
     from . import entrainement
     if mid not in ids():
         return {"text": "Modèle inconnu.", "error": True, "actions": [], "files": []}
@@ -114,39 +152,21 @@ def demander(user: str, texte: str, mid: str, on_event=None) -> dict:
         return {"text": "Un entraînement est en cours : arrête-le (bouton « Entraîner ») pour discuter.",
                 "error": True, "actions": [], "files": [], "engine": "dark"}
     with _lock:
-        msgs = _conversations.setdefault(user, [])
-        msgs.append({"role": "user", "content": texte})
-        del msgs[:-MAX_TOURS * 2]
-        historique = list(msgs)
-    contenu = ""
-    try:
-        for chunk in _client().chat(
-                model=mid, stream=True, keep_alive=GARDER, options={"num_ctx": CTX},
-                messages=[{"role": "system", "content": CONSIGNE}] + historique):
-            morceau = chunk.message.content or ""
-            if morceau:
-                contenu += morceau
-                if on_event:
-                    on_event("delta", morceau)
-    except ollama.ResponseError as e:
-        with _lock:
-            if msgs and msgs[-1]["role"] == "user":
-                msgs.pop()
-        if on_event:
-            on_event("reset")
-        manque = "not found" in str(e).lower()
-        return {"text": ("Ce modèle n'est pas encore installé : télécharge-le en haut de Dark Atlas."
-                         if manque else f"Erreur du modèle : {e.error}"),
-                "error": True, "actions": [], "files": [], "engine": "dark"}
-    except Exception as e:
-        with _lock:
-            if msgs and msgs[-1]["role"] == "user":
-                msgs.pop()
-        if on_event:
-            on_event("reset")
-        return {"text": f"Ollama ne répond pas (est-il lancé sur ce PC ?) : {str(e)[:200]}",
-                "error": True, "actions": [], "files": [], "engine": "dark"}
-    contenu = contenu.strip() or "…"
-    with _lock:
-        msgs.append({"role": "assistant", "content": contenu})
-    return {"text": contenu, "engine": "dark", "model": mid, "question": texte, "actions": [], "files": []}
+        b = _cerveau(user, mid)
+        _envois.setdefault(user, []).extend(fichiers or [])
+    rep = b.ask(texte, fichiers, voix, on_event=on_event)
+    return _marquer(rep, mid, texte)
+
+
+def confirmer(user: str, confirm_id: str, ok: bool) -> dict:
+    b = _cerveaux.get(user)
+    if not b:
+        return {"text": "Cette demande de confirmation a expiré.", "actions": [], "files": []}
+    return _marquer(b.confirm(confirm_id, ok), b.local_model or "", "")
+
+
+def _marquer(rep: dict, mid: str, question: str) -> dict:
+    rep = {**rep, "engine": "dark", "model": mid}
+    if question and not rep.get("confirm"):
+        rep["question"] = question
+    return rep

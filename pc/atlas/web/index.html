@@ -107,7 +107,7 @@
     border-radius: 8px; padding: 4px 10px; font: inherit; cursor: pointer; }
   #dark-bar button:hover { background: rgba(225, 29, 72, .18); }
   #dark-dl { color: var(--muted); }
-  body.dark-atlas #engine, body.dark-atlas #engine-badge, body.dark-atlas #attach,
+  body.dark-atlas #engine, body.dark-atlas #engine-badge,
   body.dark-atlas #live-btn, body.dark-atlas #ctx-bar, body.dark-atlas #setup-banner { display: none !important; }
   #dk-modal { position: fixed; inset: 0; background: rgba(0, 0, 0, .62); display: none; align-items: center;
     justify-content: center; z-index: 60; }
@@ -870,7 +870,7 @@ function confirmBox(c) {
   const no = document.createElement("button"); no.className = "no"; no.textContent = "Refuser";
   const answer = async (approved) => {
     box.innerHTML = approved ? ic("check") + " Autorisé" : ic("close") + " Refusé";
-    await handleReply(() => api("/api/confirm", { id: c.id, approved }), lastWasVoice);
+    await handleReply(() => api(DARK ? "/api/dark/confirm" : "/api/confirm", { id: c.id, approved }), lastWasVoice);
   };
   yes.onclick = () => answer(true); no.onclick = () => answer(false);
   box.append(yes, no);
@@ -922,7 +922,6 @@ async function send(text, viaVoice = false) {
   text = text.trim();
   if ((!text && !pending.length) || busy) return;
   if (!pending.length && LIVE_WORDS.test(text)) { input.value = ""; return openLive(); }
-  if (DARK) pending = [];                          // pas de fichiers en Dark Atlas
   if (PANE?.type === "project" && !DARK) {        // nouvelle conversation dans le projet affiché
     const pid = PANE.id;
     try { await api(`/api/projects/${pid}/new`, {}); } catch (e) { return addMessage("atlas", e.message, { error: true }); }
@@ -940,7 +939,7 @@ async function send(text, viaVoice = false) {
     pending = []; renderPending();
     addMessage("user", text, { attachments: uploaded });
     busy = false;
-    if (DARK) await streamReply("/api/dark/chat-stream", { text, model: $("dark-model").value }, viaVoice);
+    if (DARK) await streamReply("/api/dark/chat-stream", { text, model: $("dark-model").value, attachments: uploaded.map(u => u.id), voice: viaVoice }, viaVoice);
     else await streamReply("/api/chat-stream", { text, attachments: uploaded.map(u => u.id), voice: viaVoice }, viaVoice);
   } catch (e) {
     busy = false;

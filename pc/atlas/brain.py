@@ -8,6 +8,7 @@ Pour les outils « sensibles », on s'arrête et on demande d'abord ton accord.
 """
 
 import datetime
+import itertools
 import threading
 import time
 import uuid
@@ -196,6 +197,11 @@ class Brain:
         self.extra_prompt = ""                 # consignes en plus (ex : contexte Discord)
         self.on_event = None                   # affichage en direct : on_event("delta", texte) / ("reset")
         self.used_model = config.CLAUDE_MODEL  # modèle Claude de la dernière réponse
+        # Réglages du cerveau local (utilisés par Dark Atlas : autre modèle, outils retirés)
+        self.local_model: str | None = None
+        self.local_keep_alive = None
+        self.excluded_tools: set[str] = set()
+        self.tools_unsupported = False         # le modèle local ne gère pas les outils
         self.new_conversation()
 
     # ------------------------------------------------------------------ #
@@ -434,7 +440,7 @@ class Brain:
                 results.append((c, out, True))
             else:
                 actions.append(describe_call(c["name"], c["args"]))
-                results.append((c, run_tool(c["name"], c["args"]), False))
+                results.append((c, self._run_tool(c["name"], c["args"]), False))
         self._append_tool_results(p["engine"], results)
         return actions
 
@@ -462,13 +468,18 @@ class Brain:
                     msg["images"] = [str(out.image)]
                 self.native.append(msg)
 
+    def _run_tool(self, name: str, args: dict) -> ToolOutput:
+        if name in self.excluded_tools:
+            return ToolOutput(f"Erreur : l'outil {name} n'est pas disponible ici.")
+        return run_tool(name, args)
+
     def _execute_or_pause(self, engine: str, calls: list[dict], actions: list[str]):
         """Exécute les outils, sauf s'il y en a un sensible : alors on demande."""
         if any(_is_sensitive(c["name"]) for c in calls):
             return self._ask_confirmation(engine, calls, actions)
         results = []
         for c in calls:
-            results.append((c, run_tool(c["name"], c["args"]), False))
+            results.append((c, self._run_tool(c["name"], c["args"]), False))
             actions.append(describe_call(c["name"], c["args"]))
         self._append_tool_results(engine, results)
         return None
@@ -622,23 +633,40 @@ class Brain:
     # ------------------------------------------------------------------ #
     def _ollama_loop(self, actions: list[str], continuing: bool, engine: str = "local", model: str = "") -> dict:
         """Modèle sur ce PC via Ollama : qwen2.5 (« local ») ou Mistral (« mistral »)."""
-        model = model or config.OLLAMA_MODEL
+        model = model or self.local_model or config.OLLAMA_MODEL
         if not continuing:
             self._prepare(engine)
         client = ollama.Client(host=config.OLLAMA_HOST)
 
-        for _ in range(MAX_CODE_ROUNDS if self.is_code else MAX_TOOL_ROUNDS):
-            content, tool_calls = "", []
-            for chunk in client.chat(
+        tools = [t for t in ollama_tools(self.role, self.is_code)
+                 if t["function"]["name"] not in self.excluded_tools]
+        keep = self.local_keep_alive if self.local_keep_alive is not None else config.OLLAMA_KEEP_ALIVE
+
+        def stream():
+            return client.chat(
                 model=model,
                 messages=[{"role": "system", "content": self.system_prompt()}] + self.native,
-                tools=ollama_tools(self.role, self.is_code),
+                tools=None if self.tools_unsupported else tools,
                 # Par défaut Ollama ne garde que 2 à 4k jetons : la liste des outils suffit à les
                 # remplir et le début (personnalité, fiche profil…) était coupé.
                 options={"num_ctx": config.OLLAMA_CTX},
-                keep_alive=config.OLLAMA_KEEP_ALIVE,   # reste chargé : pas d'attente au réveil
+                keep_alive=keep,   # reste chargé : pas d'attente au réveil
                 stream=True,
-            ):
+            )
+
+        for _ in range(MAX_CODE_ROUNDS if self.is_code else MAX_TOOL_ROUNDS):
+            content, tool_calls = "", []
+            try:
+                chunks = stream()
+                first = next(chunks, None)
+            except ollama.ResponseError as e:
+                # Certains modèles (ex. Dolphin) ne gèrent pas les outils : on discute sans
+                if "does not support tools" not in str(e).lower() or self.tools_unsupported:
+                    raise
+                self.tools_unsupported = True
+                chunks = stream()
+                first = next(chunks, None)
+            for chunk in itertools.chain([first] if first is not None else [], chunks):
                 m = chunk.message
                 if m.content:
                     content += m.content
