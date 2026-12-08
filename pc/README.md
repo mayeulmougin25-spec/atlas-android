@@ -28,7 +28,7 @@ Atlas est un assistant IA qui tourne sur ton PC Windows. Tu lui parles (ou tu lu
 | « Qu'est-ce que j'ai demain ? », « Ajoute dentiste jeudi 14 h » | gère ton Google Agenda |
 | « Trouve mon exposé sur les volcans dans le Drive » | cherche, lit et enregistre des fichiers dans Google Drive |
 
-Tu peux aussi dire « **Atlas**, … » en mode écoute permanente (bouton 👂).
+**Commande vocale, même fenêtre fermée :** appuie sur **Ctrl + Espace** n'importe où (jeu, navigateur…) et parle, ou active « Atlas » mains libres avec le bouton 〰 en haut à droite : dis « **Atlas** », attends le bip, puis ta demande. Une petite bulle en bas de l'écran affiche la réponse, qu'Atlas lit à voix haute (clic gauche : ouvrir Atlas, clic droit : la cacher). Le raccourci se coupe dans le menu de ton compte.
 
 **Écrit ou oral ?** Quand tu **écris**, Atlas répond en détail (titres, listes, tableaux, code), comme un chatbot classique. Quand tu **parles**, il répond court pour que ce soit agréable à écouter.
 

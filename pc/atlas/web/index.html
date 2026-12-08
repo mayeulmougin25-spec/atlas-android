@@ -528,6 +528,14 @@ function renderMenu() {
       try { await api("/api/mistral-key", { key: k }); alert(k.trim() ? "Clé Mistral enregistrée." : "Clé Mistral retirée."); refreshStatus(); }
       catch (e) { alert(e.message); }
     }));
+    if (VOIX && VOIX.windows) m.appendChild(menuItem(`@mic@Raccourci Ctrl + Espace : ${VOIX.raccourci ? "activé" : "coupé"}`, async () => {
+      try {
+        const v = await api("/api/voix", { raccourci: !VOIX.raccourci }); VOIX = v;
+        alert(v.raccourci ? (v.raccourci_ok === false ? "Ctrl + Espace est déjà utilisé par une autre application sur ce PC."
+                                                       : "Ctrl + Espace est activé : appuie dessus n'importe où pour parler à Atlas.")
+                          : "Raccourci Ctrl + Espace coupé.");
+      } catch (e) { alert(e.message); }
+    }));
     m.appendChild(menuItem("@music@Mon profil Deezer (pour mes playlists)", async () => {
       let cur = "";
       try { cur = (await api("/api/status")).deezer_profile || ""; } catch (e) {}
@@ -1339,7 +1347,42 @@ function resumeWake() {
   if (wakeMode && !wakeRec) { wakePaused = false; return; }
   if (wakeMode && wakeRec && wakePaused) { wakePaused = false; try { wakeRec.start(); } catch {} }
 }
+// Commande vocale du PC en arrière-plan (« Atlas » même fenêtre fermée + Ctrl + Espace)
+let VOIX = null;
+async function refreshVoix() {
+  try { VOIX = await api("/api/voix"); } catch { VOIX = null; }
+  if (VOIX && VOIX.windows) {
+    $("wake-btn").classList.toggle("on", !!VOIX.mot_actif);
+    $("wake-btn").title = VOIX.mot_actif ? "« Atlas » activé, même fenêtre fermée (clique pour couper)"
+                                          : "Activer « Atlas » mains libres, même fenêtre fermée";
+  }
+  return VOIX;
+}
+async function suivreVoix() {
+  for (let i = 0; i < 600; i++) {
+    const v = await refreshVoix();
+    if (!v || !v.mot_actif) return;
+    if (v.mot === "pret") return setState("", "« Atlas » est prêt : dis « Atlas » puis ta demande, ou Ctrl + Espace.");
+    if (v.mot === "erreur") return addMessage("atlas", v.message || "L'écoute du mot « Atlas » n'a pas pu démarrer.", { error: true });
+    if (v.message) setState("", v.message);
+    await sleep(3000);
+  }
+}
+async function toggleVoix() {
+  try {
+    const v = await api("/api/voix", { mot_actif: !VOIX.mot_actif });
+    VOIX = v; await refreshVoix();
+    if (v.mot_actif) {
+      addMessage("atlas", "🎙️ **« Atlas » mains libres activé**, même quand cette fenêtre est fermée : dis « Atlas », attends le bip, puis ta demande. " +
+        "Tu peux aussi appuyer sur **Ctrl + Espace** n'importe où. Atlas démarrera aussi avec Windows. " +
+        "La première fois, il installe ce qu'il faut (quelques minutes).");
+      suivreVoix();
+    } else setState("", "« Atlas » mains libres coupé (Ctrl + Espace marche toujours).");
+  } catch (e) { addMessage("atlas", "Impossible : " + e.message, { error: true }); }
+}
+
 function toggleWake() {
+  if (VOIX && VOIX.windows) return toggleVoix();
   if (!useEars() && !micAvailable) return micUnavailable();
   wakeMode = !wakeMode;
   $("wake-btn").classList.toggle("on", wakeMode);
@@ -1398,6 +1441,7 @@ async function start() {
     }
     if (!SESSION) return showLogin();
     await refreshStatus();
+    refreshVoix().then(v => { if (v && v.mot_actif && v.mot !== "pret") suivreVoix(); });
     await refreshMe();
     $("login").style.display = "none";
     if (started) return;

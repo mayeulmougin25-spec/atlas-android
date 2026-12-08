@@ -34,6 +34,8 @@ brains: dict[str, Brain] = {}  # un cerveau (et un historique) par personne
 updater.start_background(busy=lambda: Brain.lock.locked())
 from . import ears  # noqa: E402
 ears.start_if_installed()
+from . import voix  # noqa: E402
+voix.demarrer()          # « Atlas » et Ctrl + Espace, même fenêtre fermée
 from . import discord_bot  # noqa: E402
 threading.Thread(target=discord_bot.start_if_configured, daemon=True).start()
 
@@ -467,6 +469,22 @@ def set_mistral_key(body: MistralKeyIn, u: dict = Depends(admin)):
     env.write_text("\n".join(lines) + "\n", encoding="utf-8")
     config.MISTRAL_API_KEY = key
     return {"ok": True, "mistral_ready": bool(key)}
+
+
+class VoixIn(BaseModel):
+    mot_actif: bool | None = None
+    raccourci: bool | None = None
+
+
+@app.get("/api/voix")
+def voix_statut(u: dict = Depends(local_admin)):
+    return voix.statut()
+
+
+@app.post("/api/voix")
+def voix_regler(body: VoixIn, u: dict = Depends(local_admin)):
+    """Commande vocale du PC : écoute du mot « Atlas » et raccourci Ctrl + Espace."""
+    return voix.regler(body.mot_actif, body.raccourci)
 
 
 class DeezerProfileIn(BaseModel):
