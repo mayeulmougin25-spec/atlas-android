@@ -18,6 +18,8 @@ RATE = 16000
 BLOCK = 1600                       # 100 ms
 MODEL_NAME = os.getenv("ATLAS_WHISPER_MODEL", "")   # forcé par .env (sinon : réglage de l'interface)
 DEVICE = os.getenv("ATLAS_WHISPER_DEVICE", "cpu")
+# 1 = transcription rapide (recommandé) ; 5 = un peu plus précise mais 2 à 3 fois plus lente
+BEAM = max(1, int(os.getenv("ATLAS_WHISPER_BEAM", "1") or 1))
 # Qualité de la reconnaissance : plus le modèle est gros, mieux il comprend, mais plus il est lent
 MODELS = {
     "small": {"label": "Rapide", "size": "~460 Mo"},
@@ -215,7 +217,7 @@ def transcribe(audio, prompt: str | None = None, hotwords: str | None = None) ->
     """Texte prononcé dans `audio` (16 kHz, mono). `prompt` : contexte qui aide Whisper (sujet, noms…)."""
     with _transcribe_lock:
         segments, _ = _model.transcribe(
-            audio, language="fr", beam_size=5, best_of=5, vad_filter=_has_onnx(),
+            audio, language="fr", beam_size=BEAM, best_of=BEAM, vad_filter=_has_onnx(),
             condition_on_previous_text=False, initial_prompt=prompt or None,
             no_speech_threshold=0.6, log_prob_threshold=-1.0, compression_ratio_threshold=2.4,
             **({"hotwords": hotwords} if hotwords and _supports_hotwords() else {}))

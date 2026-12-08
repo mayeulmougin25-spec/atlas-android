@@ -161,6 +161,27 @@ def build_system_prompt(voice: bool = False, role: str = "admin", user: str = "a
     return prompt
 
 
+def warm_up_local():
+    """Au démarrage : charge le modèle du PC et lui fait lire une fois la consigne et la liste des
+    outils. Ollama garde ce début en mémoire, donc la première vraie question part tout de suite."""
+    if config.MODE not in ("auto", "local") or not config.OLLAMA_MODEL:
+        return
+
+    def run():
+        try:
+            ollama.Client(host=config.OLLAMA_HOST).chat(
+                model=config.OLLAMA_MODEL,
+                messages=[{"role": "system", "content": build_system_prompt()},
+                          {"role": "user", "content": "Bonjour"}],
+                tools=ollama_tools("admin", False),
+                options={"num_ctx": config.OLLAMA_CTX, "num_predict": 1},
+                keep_alive=config.OLLAMA_KEEP_ALIVE)
+        except Exception:
+            pass   # Ollama absent ou modèle pas encore téléchargé : rien de grave
+
+    threading.Thread(target=run, daemon=True, name="atlas-prechauffe").start()
+
+
 class Brain:
     # Un seul tour à la fois pour tout le monde (les outils partagent le PC)
     lock = threading.Lock()
@@ -173,6 +194,8 @@ class Brain:
         self.ephemeral = False                 # True : rien n'est enregistré (questions du téléphone)
         self.allow_paid = True                 # False : jamais Claude (ex : amis sur Discord)
         self.extra_prompt = ""                 # consignes en plus (ex : contexte Discord)
+        self.on_event = None                   # affichage en direct : on_event("delta", texte) / ("reset")
+        self.used_model = config.CLAUDE_MODEL  # modèle Claude de la dernière réponse
         self.new_conversation()
 
     # ------------------------------------------------------------------ #
@@ -230,13 +253,24 @@ class Brain:
             prompt += projects.context(self.conv["project"])
         return prompt + self.extra_prompt
 
-    def choose_engine(self) -> str:
+    @property
+    def mode(self) -> str:
         mode = self.forced_engine or config.MODE
-        if mode == "claude" and not self.allow_paid:
+        if mode in ("claude", "rapide") and not (self.allow_paid and config.has_claude_credentials()):
             mode = "auto"
+        return mode
+
+    def choose_engine(self) -> str:
+        mode = self.mode
         if mode in ("claude", "mistral", "local"):
             return mode
         return self.chain()[0]
+
+    def claude_model(self) -> str:
+        """Haiku (rapide) pour les demandes simples, le grand modèle pour le reste."""
+        if config.CLAUDE_FAST_MODEL and not self.complex and not self.is_code:
+            return config.CLAUDE_FAST_MODEL
+        return config.CLAUDE_MODEL
 
     def chain(self) -> list[str]:
         """Ordre des cerveaux en mode auto.
@@ -246,15 +280,17 @@ class Brain:
         if config.MISTRAL_API_KEY or config.MISTRAL_LOCAL_MODEL:
             free.append("mistral")
         paid = ["claude"] if config.has_claude_credentials() and self.allow_paid else []
-        if not config.PRIORITY_FREE or self.is_code:   # Atlas Code : Claude d'abord
+        # Mode « Rapide » ou Atlas Code : Claude d'abord (Haiku pour les demandes simples)
+        if self.mode == "rapide" or not config.PRIORITY_FREE or self.is_code:
             return paid + free[::-1]
         return paid + free[::-1] if self.complex else free + paid
 
     # ------------------------------------------------------------------ #
     #  Points d'entrée utilisés par le serveur
     # ------------------------------------------------------------------ #
-    def ask(self, text: str, files: list[str] | None = None, voice: bool = False) -> dict:
+    def ask(self, text: str, files: list[str] | None = None, voice: bool = False, on_event=None) -> dict:
         with self.lock:
+            self.on_event = on_event
             if self.pending:  # une nouvelle demande annule la confirmation en attente
                 self._resolve_pending(approved=False)
             take_produced()
@@ -270,9 +306,10 @@ class Brain:
             self.complex = complexity(text, bool(self.turn_files))
             return self._run(self.choose_engine())
 
-    def redo(self, engine: str) -> dict:
+    def redo(self, engine: str, on_event=None) -> dict:
         """« Demander à Claude » : refait la dernière réponse avec un autre cerveau."""
         with self.lock:
+            self.on_event = on_event
             self.pending = None
             while self.conv["messages"] and self.conv["messages"][-1]["role"] == "assistant":
                 self.conv["messages"].pop()
@@ -288,8 +325,9 @@ class Brain:
             self.complex = "demandé"
             return self._run(engine)
 
-    def confirm(self, confirm_id: str, approved: bool) -> dict:
+    def confirm(self, confirm_id: str, approved: bool, on_event=None) -> dict:
         with self.lock:
+            self.on_event = on_event
             if not self.pending or self.pending["id"] != confirm_id:
                 return {"text": "Cette demande de confirmation a expiré.", "actions": [], "files": []}
             engine = self.pending["engine"]
@@ -329,7 +367,7 @@ class Brain:
         """Lance le cerveau demandé. En mode auto, si un cerveau ne répond pas
         (plus de crédit, pas d'internet, panne...), on passe au suivant."""
         order = [engine]
-        if (self.forced_engine or config.MODE) == "auto":
+        if self.mode in ("auto", "rapide"):
             chain = self.chain()
             order += chain[chain.index(engine) + 1:] if engine in chain else [e for e in chain if e != engine]
         problems: list[str] = []
@@ -342,12 +380,20 @@ class Brain:
                                        f"réponse {FROM_ENGINE[eng]}.")
                 return reply
             except Exception as e:  # filet de sécurité : Atlas ne doit jamais planter
+                self._emit("reset")      # le texte déjà affiché de ce cerveau est effacé
                 problems.append(self._problem(eng, e))
                 # on repart proprement de l'historique pour le cerveau suivant
                 self.pending = None
                 self.native_engine = None
         return self._error(order[0], problems[0] if len(problems) == 1 else
                            problems[0] + "\n\nCerveaux de secours : " + " / ".join(problems[1:]))
+
+    def _emit(self, kind: str, text: str = ""):
+        if self.on_event:
+            try:
+                self.on_event(kind, text)
+            except Exception:
+                pass
 
     def _error(self, engine: str, message: str) -> dict:
         self.native_engine = None  # on repartira proprement du transcript
@@ -360,9 +406,11 @@ class Brain:
         text = text.strip() or "C'est fait."
         files = take_produced()
         self.transcript.append(("assistant", text + "".join(f"\n[Fichier créé : {f['name']}]" for f in files)))
-        self._remember("assistant", text, actions=actions, files=files, engine=engine)
+        model = self.used_model if engine == "claude" else ""
+        self._remember("assistant", text, actions=actions, files=files, engine=engine,
+                       **({"model": model} if model else {}))
         return {"text": text, "engine": engine, "actions": actions, "files": files,
-                "conversation_id": self.conv["id"]}
+                **({"model": model} if model else {}), "conversation_id": self.conv["id"]}
 
     def _ask_confirmation(self, engine: str, calls: list[dict], actions: list[str]) -> dict:
         """calls = [{"id", "name", "args"}] ; on attend le feu vert de l'utilisateur."""
@@ -471,20 +519,31 @@ class Brain:
             self._prepare("claude")
         client = anthropic.Anthropic()
         tools = claude_tools(self.role, self.is_code) + [CLAUDE_WEB_SEARCH]
-        effort = config.CLAUDE_EFFORT_VOICE if self.voice else config.CLAUDE_EFFORT_TEXT
+        model = self.claude_model()
+        fast = model != config.CLAUDE_MODEL
+        self.used_model = model
+        if fast:   # Haiku : réponses rapides, pas besoin de beaucoup réfléchir
+            effort = config.CLAUDE_FAST_EFFORT
+        else:
+            effort = config.CLAUDE_EFFORT_VOICE if self.voice else config.CLAUDE_EFFORT_TEXT
+        # Le repli automatique côté serveur n'existe pas pour Haiku (l'API refuserait la requête)
+        extra = {} if fast else {"betas": [FALLBACK_BETA], "fallbacks": "default"}
 
         for _ in range(MAX_CODE_ROUNDS if self.is_code else MAX_TOOL_ROUNDS):
-            response = client.beta.messages.create(
-                model=config.CLAUDE_MODEL,
+            # En flux : le texte s'affiche (et se dit) pendant que Claude l'écrit
+            with client.beta.messages.stream(
+                model=model,
                 max_tokens=16000,
                 system=self.system_prompt(),
                 tools=tools,
                 messages=self.native,
                 output_config={"effort": effort},
                 cache_control={"type": "ephemeral"},
-                betas=[FALLBACK_BETA],
-                fallbacks="default",
-            )
+                **extra,
+            ) as stream:
+                for chunk in stream.text_stream:
+                    self._emit("delta", chunk)
+                response = stream.get_final_message()
 
             if response.stop_reason == "refusal":
                 self.native_engine = None
@@ -499,6 +558,7 @@ class Brain:
             text = "".join(b.text for b in response.content if b.type == "text")
             if response.stop_reason != "tool_use":
                 return self._finish("claude", text, actions)
+            self._emit("reset")   # Claude utilise un outil : la vraie réponse viendra après
 
             calls = [{"id": b.id, "name": b.name, "args": b.input}
                      for b in response.content if b.type == "tool_use"]
@@ -568,19 +628,29 @@ class Brain:
         client = ollama.Client(host=config.OLLAMA_HOST)
 
         for _ in range(MAX_CODE_ROUNDS if self.is_code else MAX_TOOL_ROUNDS):
-            response = client.chat(
+            content, tool_calls = "", []
+            for chunk in client.chat(
                 model=model,
                 messages=[{"role": "system", "content": self.system_prompt()}] + self.native,
                 tools=ollama_tools(self.role, self.is_code),
                 # Par défaut Ollama ne garde que 2 à 4k jetons : la liste des outils suffit à les
                 # remplir et le début (personnalité, fiche profil…) était coupé.
                 options={"num_ctx": config.OLLAMA_CTX},
-            )
-            msg = response.message
+                keep_alive=config.OLLAMA_KEEP_ALIVE,   # reste chargé : pas d'attente au réveil
+                stream=True,
+            ):
+                m = chunk.message
+                if m.content:
+                    content += m.content
+                    self._emit("delta", m.content)
+                if m.tool_calls:
+                    tool_calls += list(m.tool_calls)
+            msg = ollama.Message(role="assistant", content=content, tool_calls=tool_calls or None)
             self.native.append(msg)
 
             if not msg.tool_calls:
                 return self._finish(engine, msg.content or "", actions)
+            self._emit("reset")
 
             calls = [{"id": None, "name": tc.function.name,
                       "args": dict(tc.function.arguments or {})}

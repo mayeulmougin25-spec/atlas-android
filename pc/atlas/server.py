@@ -8,17 +8,19 @@ Chaque appareil connecté reçoit un jeton de session (en-tête X-Atlas-Session)
 import html
 import json
 import os
+import queue
 import secrets
 import threading
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, File, Header, HTTPException, Query, Request, UploadFile
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
+from fastapi.encoders import jsonable_encoder
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from . import accounts, attachments, config, history, updater
-from .brain import Brain
+from .brain import Brain, warm_up_local
 from .tools import GUEST_SUBDIR, events_since
 
 WEB = Path(__file__).parent / "web"
@@ -34,6 +36,7 @@ brains: dict[str, Brain] = {}  # un cerveau (et un historique) par personne
 updater.start_background(busy=lambda: Brain.lock.locked())
 from . import ears  # noqa: E402
 ears.start_if_installed()
+warm_up_local()          # le modèle du PC est prêt avant la première question
 from . import voix  # noqa: E402
 voix.demarrer()          # « Atlas » et Ctrl + Espace, même fenêtre fermée
 from . import discord_bot  # noqa: E402
@@ -97,7 +100,7 @@ class ConfirmIn(BaseModel):
 
 
 class EngineIn(BaseModel):
-    engine: str  # auto | claude | local
+    engine: str  # auto | rapide | claude | mistral | local
 
 
 class CodeIn(BaseModel):
@@ -428,6 +431,7 @@ def status(u: dict = Depends(user)):
         "mode": b.forced_engine or config.MODE,
         "engine": b.choose_engine(),
         "claude_model": config.CLAUDE_MODEL,
+        "claude_fast_model": config.CLAUDE_FAST_MODEL,
         "local_model": config.OLLAMA_MODEL,
         "mistral_model": config.MISTRAL_MODEL if config.MISTRAL_API_KEY else config.MISTRAL_LOCAL_MODEL + " (sur ce PC)",
         "mistral_ready": bool(config.MISTRAL_API_KEY or config.MISTRAL_LOCAL_MODEL),
@@ -445,6 +449,40 @@ def chat(body: ChatIn, u: dict = Depends(user)):
     if not text and not body.attachments:
         raise HTTPException(400, "Message vide")
     return brain_for(u).ask(text, body.attachments, body.voice)
+
+
+def _stream(work) -> StreamingResponse:
+    """Réponse en direct : une ligne JSON par morceau de texte, puis la réponse complète.
+    work(on_event) lance le cerveau ; on_event("delta", texte) ou on_event("reset")."""
+    q: queue.Queue = queue.Queue()
+
+    def run():
+        try:
+            reply = work(lambda kind, text="": q.put({"t": kind, "text": text}))
+        except Exception as e:  # le cerveau rattrape déjà presque tout
+            reply = {"text": f"Erreur : {e}", "error": True, "actions": [], "files": []}
+        q.put({"t": "done", "reply": jsonable_encoder(reply)})
+
+    threading.Thread(target=run, daemon=True, name="atlas-flux").start()
+
+    def lines():
+        while True:
+            m = q.get()
+            yield json.dumps(m, ensure_ascii=False) + "\n"
+            if m["t"] == "done":
+                break
+
+    return StreamingResponse(lines(), media_type="application/x-ndjson",
+                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
+@app.post("/api/chat-stream")
+def chat_stream(body: ChatIn, u: dict = Depends(user)):
+    text = body.text.strip()
+    if not text and not body.attachments:
+        raise HTTPException(400, "Message vide")
+    b = brain_for(u)
+    return _stream(lambda ev: b.ask(text, body.attachments, body.voice, on_event=ev))
 
 
 @app.post("/api/confirm")
@@ -547,8 +585,8 @@ def retry(body: EngineIn, u: dict = Depends(user)):
 
 @app.post("/api/engine")
 def set_engine(body: EngineIn, u: dict = Depends(user)):
-    if body.engine not in ("auto", "claude", "mistral", "local"):
-        raise HTTPException(400, "Choix possibles : auto, claude, mistral, local")
+    if body.engine not in ("auto", "rapide", "claude", "mistral", "local"):
+        raise HTTPException(400, "Choix possibles : auto, rapide, claude, mistral, local")
     b = brain_for(u)
     with Brain.lock:
         b.forced_engine = None if body.engine == "auto" else body.engine

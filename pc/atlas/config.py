@@ -41,8 +41,21 @@ CLAUDE_EFFORT = os.getenv("ATLAS_CLAUDE_EFFORT", "low")
 CLAUDE_EFFORT_VOICE = os.getenv("ATLAS_CLAUDE_EFFORT_VOICE", CLAUDE_EFFORT)
 CLAUDE_EFFORT_TEXT = os.getenv("ATLAS_CLAUDE_EFFORT_TEXT", "medium")
 
+# Claude rapide (Haiku) pour les demandes simples : bien plus rapide et beaucoup moins cher.
+# Le grand modèle (ATLAS_CLAUDE_MODEL) reste utilisé pour le code, les documents, les fichiers…
+# Laisse vide pour toujours utiliser le grand modèle.
+CLAUDE_FAST_MODEL = os.getenv("ATLAS_CLAUDE_FAST_MODEL", "claude-haiku-5-5").strip()
+CLAUDE_FAST_EFFORT = os.getenv("ATLAS_CLAUDE_FAST_EFFORT", "low")
+
 OLLAMA_MODEL = os.getenv("ATLAS_OLLAMA_MODEL", "qwen2.5:7b")
 OLLAMA_CTX = int(os.getenv("ATLAS_OLLAMA_CTX", "16384"))  # taille de la mémoire de travail du modèle local
+# Combien de temps le modèle du PC reste chargé après une question (-1 = toujours, « 30m » = 30 minutes).
+# Toujours chargé = réponses immédiates, mais il garde de la mémoire (et de la carte graphique) occupée.
+_ka = os.getenv("ATLAS_OLLAMA_KEEP_ALIVE", "-1").strip() or "-1"
+try:
+    OLLAMA_KEEP_ALIVE: float | str = float(_ka)
+except ValueError:
+    OLLAMA_KEEP_ALIVE = _ka
 
 # Mistral : gratuit sur ce PC via Ollama (« ollama pull mistral »).
 # L'API de Mistral AI (console.mistral.ai) est payante à l'usage : laisse la clé vide pour rester gratuit.

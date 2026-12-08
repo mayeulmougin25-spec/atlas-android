@@ -9,6 +9,7 @@ Les réglages sont gardés dans data/voix.json.
 
 import json
 import os
+import queue
 import re
 import subprocess
 import sys
@@ -168,7 +169,24 @@ def _session():
         _afficher("reflechit", "Réflexion…", texte, "")
         from .server import brain_for                    # ici pour éviter une importation circulaire
         b = brain_for({"user": "admin", "role": "admin"})
-        rep = b.ask(texte, None, True)
+        parole = _Parole()
+
+        def en_direct(kind: str, morceau: str = ""):
+            """La réponse s'affiche dans la bulle et Atlas parle dès la première phrase."""
+            if kind == "reset":
+                parole.oublier()
+                etat["reponse"] = ""
+            elif kind == "delta":
+                etat["phase"], etat["message"] = "parle", ""
+                etat["reponse"] += morceau
+                parole.ajouter(morceau)
+            if _bulle:
+                _bulle.montrer()
+
+        etat["reponse"] = ""
+        rep = b.ask(texte, None, True, on_event=en_direct)
+        parole.finir()                                     # on attend la fin des phrases déjà lancées
+        en_direct_ok = parole.a_parle and not rep.get("confirm") and not rep.get("error")
         for _ in range(3):                                 # actions sensibles : « Je confirme ? »
             conf = rep.get("confirm")
             if not conf:
@@ -179,9 +197,11 @@ def _session():
             ok = bool(oui and re.search(r"\b(oui|ouais|ok|okay|vas-y|confirme|d'accord|carrément)\b", oui, re.I))
             _afficher("reflechit", "Réflexion…", oui or "", "")
             rep = b.confirm(conf["id"], ok)
+            en_direct_ok = False
         reponse = (rep.get("text") or "").strip() or "C'est fait."
         _afficher("parle", "", None, reponse)
-        _parler(reponse)
+        if not en_direct_ok:
+            _parler(reponse)          # réponse qui n'est pas arrivée en direct
         _afficher("repos", "")
         _cacher_apres(7)
     except Exception as e:
@@ -223,15 +243,62 @@ def _nettoyer(texte: str) -> str:
     return re.sub(r"\s+", " ", t).strip()
 
 
-def _parler(texte: str):
+class _Parole:
+    """Dit la réponse phrase par phrase pendant qu'elle arrive (au lieu d'attendre la fin)."""
+    FIN = re.compile(r"[.!?…:;]\s+|\n+")
+
+    def __init__(self):
+        self.tampon = ""
+        self.a_parle = False        # au moins une phrase est partie en direct
+        self.file: queue.Queue = queue.Queue()
+        _stop_parole.clear()
+        self.fil = threading.Thread(target=self._boucle, daemon=True, name="atlas-parole")
+        self.fil.start()
+
+    def ajouter(self, morceau: str):
+        self.tampon += morceau
+        while True:
+            # une phrase complète d'au moins 25 caractères (évite de hacher « Ok. » etc.)
+            m = next((m for m in self.FIN.finditer(self.tampon) if m.end() >= 25), None)
+            if not m:
+                return
+            phrase, self.tampon = self.tampon[:m.end()], self.tampon[m.end():]
+            self._dire(phrase)
+
+    def oublier(self):
+        """Le cerveau repart de zéro (outil utilisé, cerveau de secours) : la vraie réponse suit."""
+        self.tampon = ""
+        self.a_parle = False
+
+    def _dire(self, phrase: str):
+        phrase = _nettoyer(phrase)
+        if phrase:
+            self.a_parle = True
+            self.file.put(phrase)
+
+    def finir(self):
+        if self.a_parle:
+            self._dire(self.tampon)
+        self.tampon = ""
+        self.file.put(None)
+        self.fil.join()
+
+    def _boucle(self):
+        while (phrase := self.file.get()) is not None:
+            if not _stop_parole.is_set():
+                _parler(phrase, nettoye=True, remise=False)
+
+
+def _parler(texte: str, nettoye: bool = False, remise: bool = True):
     """Lit la réponse à voix haute (voix de Windows). Ctrl + Espace coupe la parole."""
-    _stop_parole.clear()
+    if remise:
+        _stop_parole.clear()
     if not IS_WINDOWS or not tts.available():
         return
     import wave
     import winsound
     try:
-        audio = tts.synthesize(_nettoyer(texte)[:tts.MAX_CHARS])
+        audio = tts.synthesize((texte if nettoye else _nettoyer(texte))[:tts.MAX_CHARS])
     except Exception:
         return
     chemin = Path(tempfile.gettempdir()) / "atlas_voix.wav"
@@ -351,6 +418,7 @@ def demarrer():
     if not IS_WINDOWS:
         return
     _charger()
+    tts.prechauffer()        # la voix de Windows est prête avant la première réponse
     if _reglages["mot_actif"]:
         etat["mot"] = "installation"
     threading.Thread(target=_boucle_mot, daemon=True, name="atlas-mot").start()

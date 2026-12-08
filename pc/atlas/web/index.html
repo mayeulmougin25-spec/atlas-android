@@ -360,6 +360,7 @@
       <span class="model">
         <select id="engine" title="Cerveau utilisé">
           <option value="auto">Atlas · Auto (gratuit d'abord)</option>
+          <option value="rapide">Atlas · Rapide (Claude Haiku)</option>
           <option value="claude">Atlas · Claude</option>
           <option value="mistral">Atlas · Mistral</option>
           <option value="local">Atlas · Local</option>
@@ -720,6 +721,17 @@ function addMessage(who, text, extra = {}) {
         rb.onclick = () => { if (busy) return; row.remove(); handleReply(() => api("/api/retry", { engine: "claude" }), false); };
         bar.append(rb);
       }
+    } else if (extra.model && /haiku/i.test(extra.model)) {
+      // Réponse rapide de Claude Haiku : on peut la refaire avec le grand modèle
+      const tag = document.createElement("span"); tag.className = "engine-tag";
+      tag.textContent = "Rapide · Haiku"; tag.title = extra.model;
+      bar.prepend(tag);
+      if (!extra.error) {
+        const rb = document.createElement("button"); rb.className = "retry";
+        rb.innerHTML = ic("refresh") + "Réponse plus poussée"; rb.title = "Refaire cette réponse avec le grand modèle de Claude (plus lent, plus intelligent)";
+        rb.onclick = () => { if (busy) return; row.remove(); handleReply(() => api("/api/retry", { engine: "claude" }), false); };
+        bar.append(rb);
+      }
     }
     row.appendChild(bar);
   }
@@ -851,6 +863,7 @@ async function send(text, viaVoice = false) {
     log.innerHTML = ""; closePane(); showCtx(pid); updateCompact();
   }
   busy = true; lastWasVoice = viaVoice;
+  activeTalk?.cancel();
   setState("thinking", pending.length ? "Envoi des fichiers…" : "Réflexion…");
   try {
     const uploaded = [];
@@ -861,11 +874,126 @@ async function send(text, viaVoice = false) {
     pending = []; renderPending();
     addMessage("user", text, { attachments: uploaded });
     busy = false;
-    await handleReply(() => api("/api/chat", { text, attachments: uploaded.map(u => u.id), voice: viaVoice }), viaVoice);
+    await streamReply("/api/chat-stream", { text, attachments: uploaded.map(u => u.id), voice: viaVoice }, viaVoice);
   } catch (e) {
     busy = false;
     if (e.message !== "401") addMessage("atlas", "Envoi impossible : " + e.message, { error: true });
     setState("", "En ligne");
+  }
+}
+
+// ---------- Réponse en direct : le texte s'écrit pendant qu'Atlas le trouve ----------
+// Le serveur envoie une ligne JSON par morceau : {t:"delta"}, {t:"reset"} (outil utilisé, la vraie
+// réponse suit), puis {t:"done", reply} avec la réponse complète (fichiers, actions…).
+async function streamCall(path, body, onDelta, onReset) {
+  const res = await fetch(path, { method: "POST", body: JSON.stringify(body),
+    headers: { "X-Atlas-Session": SESSION, "Content-Type": "application/json" } });
+  if (res.status === 401) { setSession(""); showLogin("Session expirée, reconnecte-toi."); throw new Error("401"); }
+  if (!res.ok || !res.body) {
+    let msg = await res.text();
+    try { msg = JSON.parse(msg).detail || msg; } catch {}
+    throw new Error(String(msg).slice(0, 200));
+  }
+  const reader = res.body.getReader(), dec = new TextDecoder();
+  let buf = "";
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buf += dec.decode(value, { stream: true });
+    let i;
+    while ((i = buf.indexOf("\n")) >= 0) {
+      const line = buf.slice(0, i); buf = buf.slice(i + 1);
+      if (!line.trim()) continue;
+      const m = JSON.parse(line);
+      if (m.t === "delta") onDelta(m.text);
+      else if (m.t === "reset") onReset();
+      else if (m.t === "done") return m.reply;
+    }
+  }
+  throw new Error("réponse interrompue");
+}
+
+function liveBubble() {
+  const row = document.createElement("div"); row.className = "msg atlas";
+  const b = document.createElement("div"); b.className = "bubble md"; row.appendChild(b);
+  let text = "", queued = false;
+  const render = () => {
+    queued = false;
+    const nearBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
+    let part = text;
+    if ((part.match(/\*\*/g) || []).length % 2) part += "**";          // gras pas encore refermé
+    if ((part.match(/```/g) || []).length % 2) part += "\n```";        // bloc de code en cours
+    b.innerHTML = markdown(part);
+    if (nearBottom) log.scrollTop = log.scrollHeight;
+  };
+  return {
+    add(t) {
+      if (!row.parentElement) { finishTyping?.(); log.appendChild(row); updateCompact(); }
+      text += t;
+      if (!queued) { queued = true; requestAnimationFrame(render); }
+    },
+    reset() { text = ""; b.innerHTML = ""; row.remove(); },
+    remove() { row.remove(); },
+    get text() { return text; },
+  };
+}
+
+// Lecture à voix haute phrase par phrase, pendant que la réponse arrive
+let activeTalk = null;
+function speakStream() {
+  const q = [];
+  let buf = "", playing = false, closed = false, cancelled = false, spoke = false, final = false;
+  const end = () => {
+    if (!spoke) return;
+    speaking = false;
+    setState(wakeMode ? "listening" : "", wakeMode ? "J'écoute… dis « Atlas »" : "En ligne");
+    resumeWake();
+  };
+  const next = () => {
+    if (cancelled || !q.length) { playing = false; if (closed || cancelled) end(); return; }
+    playing = true;
+    voiceOut(q.shift(), pickVoice(), 1.05,
+      () => { speaking = true; pauseWake(); setState("speaking", "Atlas parle…"); }, next);
+  };
+  const push = (s) => { s = plain(s); if (!s || cancelled) return; spoke = final = true; q.push(s); if (!playing) next(); };
+  return {
+    add(t) {
+      buf += t;
+      for (;;) {   // une phrase complète d'au moins 25 caractères
+        const re = /[.!?…:;]\s+|\n+/g; let m, cut = -1;
+        while ((m = re.exec(buf))) if (m.index + m[0].length >= 25) { cut = m.index + m[0].length; break; }
+        if (cut < 0) return;
+        push(buf.slice(0, cut)); buf = buf.slice(cut);
+      }
+    },
+    reset() { buf = ""; final = false; },
+    finish() { if (final) push(buf); buf = ""; closed = true; if (!playing) end(); return final; },
+    cancel() { cancelled = true; q.length = 0; if (playing) stopVoice(); },
+  };
+}
+
+async function streamReply(path, body, viaVoice) {
+  busy = true; setState("thinking", "Réflexion…");
+  const live = liveBubble();
+  const talk = viaVoice ? speakStream() : null;
+  activeTalk = talk;
+  try {
+    const r = await streamCall(path, body,
+      (t) => { live.add(t); talk?.add(t); if (!speaking) setState("thinking", "Atlas écrit…"); },
+      () => { live.reset(); talk?.reset(); setState("thinking", "Réflexion…"); });
+    const streamed = live.text.trim().length > 0;
+    live.remove();
+    addMessage("atlas", r.text, { ...r, typing: !streamed });   // déjà affiché en direct : pas d'animation
+    shownUpdated = Date.now() / 1000 + 2;
+    refreshStatus(); loadConversations();
+    const saidLive = talk ? talk.finish() : false;
+    if (!saidLive && (viaVoice || (voiceOn && r.text.length < 400))) speak(r.text);
+  } catch (e) {
+    live.remove(); talk?.cancel();
+    if (e.message !== "401") addMessage("atlas", "Connexion au PC perdue : " + e.message, { error: true });
+  } finally {
+    busy = false;
+    if (!speaking) setState(wakeMode ? "listening" : "", wakeMode ? "J'écoute… dis « Atlas »" : "En ligne");
   }
 }
 
@@ -1242,7 +1370,7 @@ function speak(text) {
     () => { speaking = false; setState(wakeMode ? "listening" : "", wakeMode ? "J'écoute… dis « Atlas »" : "En ligne"); resumeWake(); });
 }
 function updateVoiceBtn() { $("voice-btn").classList.toggle("on", voiceOn); $("voice-btn").innerHTML = ic(voiceOn ? "volume" : "mute"); }
-$("voice-btn").onclick = () => { voiceOn = !voiceOn; localStorage.setItem("atlas_voice", voiceOn ? "on" : "off"); if (!voiceOn) stopVoice(); updateVoiceBtn(); };
+$("voice-btn").onclick = () => { voiceOn = !voiceOn; localStorage.setItem("atlas_voice", voiceOn ? "on" : "off"); if (!voiceOn) { activeTalk?.cancel(); stopVoice(); } updateVoiceBtn(); };
 
 // ---------- Voix : Atlas écoute ----------
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -1400,7 +1528,8 @@ let STATUS = {};
 async function refreshStatus() {
   const s = STATUS = await api("/api/status");
   $("engine").value = s.mode;
-  const names = { claude: `Claude · ${s.claude_model}`, mistral: `Mistral · ${s.mistral_model}`, local: `Local · ${s.local_model}` };
+  const names = { claude: s.claude_fast_model ? `Claude · ${s.claude_fast_model} / ${s.claude_model}` : `Claude · ${s.claude_model}`,
+                  mistral: `Mistral · ${s.mistral_model}`, local: `Local · ${s.local_model}` };
   $("engine-badge").textContent = names[s.engine] || s.engine;
   $("engine-badge").title = s.mode === "auto" ? "Ordre de secours : " + (s.chain || []).map(e => names[e]).join(" → ") : "";
 }

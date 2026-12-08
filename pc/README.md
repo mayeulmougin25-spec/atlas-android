@@ -32,6 +32,8 @@ Atlas est un assistant IA qui tourne sur ton PC Windows. Tu lui parles (ou tu lu
 
 **Écrit ou oral ?** Quand tu **écris**, Atlas répond en détail (titres, listes, tableaux, code), comme un chatbot classique. Quand tu **parles**, il répond court pour que ce soit agréable à écouter.
 
+**Réponses rapides :** la réponse s'écrit en direct pendant qu'Atlas la trouve, et à l'oral il commence à parler dès la première phrase. Les demandes simples passent par **Claude Haiku** (rapide et peu cher), le grand modèle reste pour le code, les documents et les fichiers. Choisis « **Atlas · Rapide** » dans le menu du haut pour que Haiku réponde en premier ; sous une réponse de Haiku, « Réponse plus poussée » la refait avec le grand modèle.
+
 **Historique :** toutes tes conversations sont enregistrées (bouton ☰ à gauche). Tu peux en rouvrir une pour continuer, ou la supprimer.
 
 **Joindre des fichiers :** bouton 📎, ou glisse-dépose un fichier dans la fenêtre, ou colle une capture d'écran avec Ctrl+V.
@@ -171,6 +173,10 @@ Pour l'**appli Android Atlas**, c'est pareil : dans ses réglages, section « Re
 | `ATLAS_MODE` | `auto`, `claude` ou `local` |
 | `ATLAS_CLAUDE_EFFORT` | réflexion à l'oral : `low` (rapide, idéal pour la voix), `medium` ou `high` |
 | `ATLAS_CLAUDE_EFFORT_TEXT` | réflexion à l'écrit : `medium` par défaut, `high` pour des réponses très poussées (plus lent et plus cher) |
+| `ATLAS_CLAUDE_FAST_MODEL` | Claude rapide pour les demandes simples (`claude-haiku-5-5` par défaut ; vide = toujours le grand modèle) |
+| `ATLAS_CLAUDE_FAST_EFFORT` | réflexion de Claude rapide : `low` par défaut |
+| `ATLAS_OLLAMA_KEEP_ALIVE` | combien de temps le modèle du PC reste chargé : `-1` = toujours (par défaut), `30m` = 30 minutes |
+| `ATLAS_WHISPER_BEAM` | transcription de la voix : `1` = rapide (par défaut), `5` = un peu plus précise mais plus lente |
 | `ATLAS_SD_URL` | adresse de Stable Diffusion Forge (par défaut `http://127.0.0.1:7860`) |
 | `ATLAS_SD_STEPS` | qualité des images : 20 = rapide, 30 = plus fin |
 | `ATLAS_OUTPUT_DIR` | où ranger les créations (par défaut `Documents\Atlas`) |
