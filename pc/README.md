@@ -34,6 +34,8 @@ Atlas est un assistant IA qui tourne sur ton PC Windows. Tu lui parles (ou tu lu
 
 **Réponses rapides :** la réponse s'écrit en direct pendant qu'Atlas la trouve, et à l'oral il commence à parler dès la première phrase. Les demandes simples passent par **Claude Haiku** (rapide et peu cher), le grand modèle reste pour le code, les documents et les fichiers. Choisis « **Atlas · Rapide** » dans le menu du haut pour que Haiku réponde en premier ; sous une réponse de Haiku, « Réponse plus poussée » la refait avec le grand modèle.
 
+**Dark Atlas (navigation privée, créateur seulement) :** menu de ton compte > « Dark Atlas ». Tu discutes avec des modèles locaux sans filtre qui tournent sur ton PC avec [Ollama](https://ollama.com) : **Dolphin 3** (réentraîné sans les refus) ou **Qwen 2.5 abliterated** (mécanisme de refus retiré). Un bouton les télécharge (~5 Go chacun). Rien n'est enregistré : pas d'historique, pas de mémoire, pas de synchronisation avec le téléphone, et la conversation est oubliée quand tu quittes. Claude n'intervient pas et ces modèles n'ont pas accès aux outils du PC. Ce sont de petits modèles : moins malins, plus lents sur un PC sans carte graphique, et ils inventent plus souvent : vérifie ce qu'ils disent.
+
 **Historique :** toutes tes conversations sont enregistrées (bouton ☰ à gauche). Tu peux en rouvrir une pour continuer, ou la supprimer.
 
 **Joindre des fichiers :** bouton 📎, ou glisse-dépose un fichier dans la fenêtre, ou colle une capture d'écran avec Ctrl+V.

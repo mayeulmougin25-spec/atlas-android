@@ -92,6 +92,23 @@
   #main.empty #hero { display: flex; }
   #main.empty #log { display: none; }
   #main.empty #composer { margin-bottom: auto; }
+  /* ---------- Dark Atlas : navigation privée, modèles locaux sans filtre ---------- */
+  body.dark-atlas { --cyan: #e11d48; --cyan-soft: #fb7185; --line: rgba(225, 29, 72, .24);
+    background: radial-gradient(ellipse at 50% -10%, #2b0714 0%, #07030a 60%); }
+  #dark-bar { display: none; align-items: center; gap: 10px; flex-wrap: wrap; margin: 8px 16px 0;
+    padding: 8px 12px; border: 1px solid rgba(225, 29, 72, .45); border-radius: 12px;
+    background: rgba(40, 6, 18, .72); font-size: 13px; position: relative; z-index: 2; }
+  body.dark-atlas #dark-bar { display: flex; }
+  #dark-bar .dark-title { font-weight: 800; letter-spacing: .22em; color: #fb7185; }
+  #dark-bar .dark-sub { color: var(--muted); }
+  #dark-bar select { background: #12050b; color: var(--text); border: 1px solid rgba(225, 29, 72, .45);
+    border-radius: 8px; padding: 4px 8px; font: inherit; }
+  #dark-bar button { background: none; color: var(--text); border: 1px solid rgba(225, 29, 72, .45);
+    border-radius: 8px; padding: 4px 10px; font: inherit; cursor: pointer; }
+  #dark-bar button:hover { background: rgba(225, 29, 72, .18); }
+  #dark-dl { color: var(--muted); }
+  body.dark-atlas #engine, body.dark-atlas #engine-badge, body.dark-atlas #attach,
+  body.dark-atlas #live-btn, body.dark-atlas #ctx-bar, body.dark-atlas #setup-banner { display: none !important; }
   #greet { margin: 14px 0 0; font-size: 27px; font-weight: 600; color: var(--text); }
   #greet .who { color: var(--cyan-soft); }
   #core-wrap { display: flex; flex-direction: column; align-items: center; }
@@ -377,6 +394,16 @@
 
     <div id="setup-banner"><span><span class="warn-ico"><i data-icon="crown"></i></span> <b>Dernière étape :</b> connecte ton compte Google pour qu'Atlas te reconnaisse comme son créateur et accède à Gmail, Agenda et Drive.</span><a class="gbtn" id="setup-google" href="/oauth/google/start"><svg viewBox="0 0 48 48"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3 0 5.8 1.1 7.9 3l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3 0 5.8 1.1 7.9 3l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg> Connecter</a></div>
 
+    <div id="dark-bar">
+      <span class="dark-title">DARK ATLAS</span>
+      <span class="dark-sub">Navigation privée · rien n'est enregistré</span>
+      <span class="spacer"></span>
+      <select id="dark-model" title="Modèle local sans filtre"></select>
+      <span id="dark-dl"></span>
+      <button type="button" id="dark-clear" title="Effacer cette conversation privée">Effacer</button>
+      <button type="button" id="dark-quit" title="Revenir à Atlas (la conversation privée est oubliée)">Quitter</button>
+    </div>
+
     <div id="hero">
       <div id="core-wrap">
         <div id="core" title="Clique pour parler"><div class="ring r1"></div><div class="ring r2"></div><div class="ring r3"></div></div>
@@ -537,6 +564,7 @@ function renderMenu() {
                           : "Raccourci Ctrl + Espace coupé.");
       } catch (e) { alert(e.message); }
     }));
+    m.appendChild(menuItem(DARK ? "@logout@Quitter Dark Atlas" : "@bot@Dark Atlas (navigation privée)", () => DARK ? exitDark() : enterDark()));
     m.appendChild(menuItem("@music@Mon profil Deezer (pour mes playlists)", async () => {
       let cur = "";
       try { cur = (await api("/api/status")).deezer_profile || ""; } catch (e) {}
@@ -709,8 +737,12 @@ function addMessage(who, text, extra = {}) {
     const sp = document.createElement("button"); sp.innerHTML = ic("volume") + "Lire"; sp.title = "Lire à voix haute";
     sp.onclick = () => speak(text);
     bar.append(cp, sp);
+    if (extra.engine === "dark") {
+      const tag = document.createElement("span"); tag.className = "engine-tag";
+      tag.textContent = "Dark · " + (DARK_NAMES[extra.model] || extra.model || "local");
+      bar.prepend(tag);
     // Réponse d'un modèle gratuit du PC : on l'indique, et on propose de la refaire avec Claude
-    if (extra.engine && extra.engine !== "claude") {
+    } else if (extra.engine && extra.engine !== "claude") {
       const who = extra.engine === "mistral" ? (STATUS.mistral_model || "Mistral") : (STATUS.local_model || "modèle local");
       const tag = document.createElement("span"); tag.className = "engine-tag";
       tag.textContent = `Gratuit · ${who}`;
@@ -857,7 +889,8 @@ async function send(text, viaVoice = false) {
   text = text.trim();
   if ((!text && !pending.length) || busy) return;
   if (!pending.length && LIVE_WORDS.test(text)) { input.value = ""; return openLive(); }
-  if (PANE?.type === "project") {                 // nouvelle conversation dans le projet affiché
+  if (DARK) pending = [];                          // pas de fichiers en Dark Atlas
+  if (PANE?.type === "project" && !DARK) {        // nouvelle conversation dans le projet affiché
     const pid = PANE.id;
     try { await api(`/api/projects/${pid}/new`, {}); } catch (e) { return addMessage("atlas", e.message, { error: true }); }
     log.innerHTML = ""; closePane(); showCtx(pid); updateCompact();
@@ -874,7 +907,8 @@ async function send(text, viaVoice = false) {
     pending = []; renderPending();
     addMessage("user", text, { attachments: uploaded });
     busy = false;
-    await streamReply("/api/chat-stream", { text, attachments: uploaded.map(u => u.id), voice: viaVoice }, viaVoice);
+    if (DARK) await streamReply("/api/dark/chat-stream", { text, model: $("dark-model").value }, viaVoice);
+    else await streamReply("/api/chat-stream", { text, attachments: uploaded.map(u => u.id), voice: viaVoice }, viaVoice);
   } catch (e) {
     busy = false;
     if (e.message !== "401") addMessage("atlas", "Envoi impossible : " + e.message, { error: true });
@@ -1051,6 +1085,7 @@ async function loadConversations() {
 }
 let shownId = "", shownUpdated = 0, lastListSig = "";
 function showConversation(conv) {
+  if (DARK) exitDark(false);
   finishTyping?.();
   closePane();
   showCtx(conv.project);
@@ -1550,9 +1585,79 @@ async function pollEvents() {
   } catch {}
 }
 
+// ---------- Dark Atlas ----------
+// Navigation privée avec des modèles locaux sans filtre (Ollama). Rien n'est enregistré :
+// la conversation vit seulement dans la mémoire du serveur et elle est oubliée en quittant.
+let DARK = false, darkTimer = null, darkGreet = "";
+const DARK_NAMES = {};
+async function enterDark() {
+  if (busy || DARK) return;
+  DARK = true;
+  document.body.classList.add("dark-atlas");
+  closePane(); log.innerHTML = ""; pending = []; renderPending(); updateCompact();
+  darkGreet = $("greet").innerHTML;
+  $("greet").textContent = "Dark Atlas · rien de ce que tu écris ici n'est enregistré.";
+  input.placeholder = "Écris à Dark Atlas…";
+  try { renderMenu(); } catch {}
+  await refreshDark();
+}
+async function exitDark(reload = true) {
+  if (!DARK) return;
+  DARK = false; clearTimeout(darkTimer);
+  activeTalk?.cancel();
+  document.body.classList.remove("dark-atlas");
+  try { await api("/api/dark/forget", {}); } catch {}
+  log.innerHTML = "";
+  $("greet").innerHTML = darkGreet || "Que puis-je faire pour toi ?";
+  input.placeholder = "Écris à Atlas…";
+  try { renderMenu(); } catch {}
+  updateCompact();
+  if (reload) { try { showConversation(await api("/api/conversations/current")); } catch {} }
+}
+async function refreshDark() {
+  clearTimeout(darkTimer);
+  if (!DARK) return;
+  let st;
+  try { st = await api("/api/dark"); } catch (e) { $("dark-dl").textContent = e.message; return; }
+  const sel = $("dark-model"), keep = sel.value || localStorage.getItem("atlas_dark_model") || "";
+  sel.innerHTML = "";
+  for (const m of st.modeles) {
+    DARK_NAMES[m.id] = m.nom;
+    const o = document.createElement("option");
+    o.value = m.id; o.textContent = m.nom + (m.installe ? "" : " (à télécharger)"); o.title = m.desc;
+    sel.appendChild(o);
+  }
+  if (keep && st.modeles.some(m => m.id === keep)) sel.value = keep;
+  const cur = st.modeles.find(m => m.id === sel.value) || st.modeles[0];
+  const dl = $("dark-dl"); dl.innerHTML = "";
+  let enCours = false;
+  if (!st.ollama) {
+    dl.textContent = "Ollama n'est pas lancé sur ce PC (ollama.com).";
+  } else if (cur.telechargement && cur.telechargement.etat === "en cours") {
+    enCours = true;
+    dl.textContent = `Téléchargement : ${cur.telechargement.pourcent} %`;
+  } else if (!cur.installe) {
+    if (cur.telechargement?.etat === "erreur") dl.textContent = cur.telechargement.message + " ";
+    const b = document.createElement("button"); b.type = "button";
+    b.textContent = "Télécharger (~5 Go)"; b.title = cur.desc;
+    b.onclick = async () => { b.disabled = true; try { await api("/api/dark/pull", { model: cur.id }); } catch (e) { alert(e.message); } refreshDark(); };
+    dl.appendChild(b);
+  } else {
+    dl.textContent = cur.desc;
+  }
+  if (st.modeles.some(m => m.telechargement?.etat === "en cours") || enCours) darkTimer = setTimeout(refreshDark, 2000);
+}
+$("dark-model").onchange = () => { localStorage.setItem("atlas_dark_model", $("dark-model").value); refreshDark(); };
+$("dark-quit").onclick = () => exitDark();
+$("dark-clear").onclick = async () => {
+  if (busy) return;
+  try { await api("/api/dark/forget", {}); } catch {}
+  log.innerHTML = ""; updateCompact();
+};
+
 // Synchronisation avec le téléphone : la liste et la conversation ouverte se mettent à jour
 async function pollSync() {
-  if (busy || document.hidden) return;
+  if (busy || document.hidden || DARK) return;
   try {
     const { current, current_updated, items } = await api("/api/conversations");
     const sig = JSON.stringify(items.map(i => [i.id, i.updated]));

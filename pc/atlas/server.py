@@ -583,6 +583,47 @@ def retry(body: EngineIn, u: dict = Depends(user)):
     return brain_for(u).redo(body.engine)
 
 
+# --- Dark Atlas : modèles locaux sans filtre, en navigation privée (créateur seulement) ---
+from . import dark  # noqa: E402
+
+
+class DarkChatIn(BaseModel):
+    text: str
+    model: str
+
+
+class DarkPullIn(BaseModel):
+    model: str
+
+
+@app.get("/api/dark")
+def dark_statut(u: dict = Depends(admin)):
+    return dark.statut()
+
+
+@app.post("/api/dark/pull")
+def dark_pull(body: DarkPullIn, u: dict = Depends(admin)):
+    try:
+        dark.telecharger(body.model)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    return dark.statut()
+
+
+@app.post("/api/dark/chat-stream")
+def dark_chat(body: DarkChatIn, u: dict = Depends(admin)):
+    text = body.text.strip()
+    if not text:
+        raise HTTPException(400, "Message vide")
+    return _stream(lambda ev: dark.demander(u["user"], text[:8000], body.model, on_event=ev))
+
+
+@app.post("/api/dark/forget")
+def dark_forget(u: dict = Depends(admin)):
+    dark.oublier(u["user"])
+    return {"ok": True}
+
+
 @app.post("/api/engine")
 def set_engine(body: EngineIn, u: dict = Depends(user)):
     if body.engine not in ("auto", "rapide", "claude", "mistral", "local"):
