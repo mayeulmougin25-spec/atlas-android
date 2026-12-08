@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 4×2 : les raccourcis d'Atlas -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/w_racine" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:background="@drawable/widget_bg" android:padding="10dp">
+    <LinearLayout android:id="@+id/w_entete" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="horizontal" android:gravity="center_vertical" android:paddingStart="4dp" android:paddingBottom="8dp">
+        <ImageView android:layout_width="26dp" android:layout_height="26dp" android:background="@drawable/widget_embleme"
+            android:padding="2dp" android:src="@drawable/atlas_emblem" android:contentDescription="Atlas" />
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="8dp"
+            android:text="ATLAS" android:textColor="#7DD3FC" android:textSize="13sp" android:textStyle="bold" android:letterSpacing="0.3" />
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:text=" AI" android:textColor="#E11D2A" android:textSize="13sp" android:textStyle="bold" android:letterSpacing="0.3" />
+        <TextView android:id="@+id/w_etat" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+            android:gravity="end" android:text="" android:textColor="#7B8BA1" android:textSize="11sp" android:maxLines="1" />
+    </LinearLayout>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="horizontal">
+        <LinearLayout android:id="@+id/w_parler" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
+            android:layout_marginStart="4dp" android:layout_marginEnd="4dp" android:orientation="vertical" android:gravity="center"
+            android:background="@drawable/widget_btn">
+            <ImageView android:layout_width="40dp" android:layout_height="40dp" android:padding="9dp" android:src="@drawable/ic_mic"
+                android:background="@drawable/widget_rond_cyan" android:contentDescription="Parler" />
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="4dp"
+                android:text="Parler" android:textColor="#E2ECF7" android:textSize="12sp" android:maxLines="1" />
+        </LinearLayout>
+        <LinearLayout android:id="@+id/w_ecrire" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
+            android:layout_marginStart="4dp" android:layout_marginEnd="4dp" android:orientation="vertical" android:gravity="center"
+            android:background="@drawable/widget_btn">
+            <ImageView android:layout_width="40dp" android:layout_height="40dp" android:padding="9dp" android:src="@drawable/ic_chat"
+                android:background="@drawable/widget_rond_sombre" android:contentDescription="Écrire" />
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="4dp"
+                android:text="Écrire" android:textColor="#E2ECF7" android:textSize="12sp" android:maxLines="1" />
+        </LinearLayout>
+        <LinearLayout android:id="@+id/w_live" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
+            android:layout_marginStart="4dp" android:layout_marginEnd="4dp" android:orientation="vertical" android:gravity="center"
+            android:background="@drawable/widget_btn">
+            <ImageView android:layout_width="40dp" android:layout_height="40dp" android:padding="9dp" android:src="@drawable/ic_live"
+                android:background="@drawable/widget_rond_sombre" android:contentDescription="Live" />
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="4dp"
+                android:text="Live" android:textColor="#E2ECF7" android:textSize="12sp" android:maxLines="1" />
+        </LinearLayout>
+        <LinearLayout android:id="@+id/w_projets" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
+            android:layout_marginStart="4dp" android:layout_marginEnd="4dp" android:orientation="vertical" android:gravity="center"
+            android:background="@drawable/widget_btn">
+            <ImageView android:layout_width="40dp" android:layout_height="40dp" android:padding="9dp" android:src="@drawable/ic_folder"
+                android:background="@drawable/widget_rond_sombre" android:contentDescription="Projets" />
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="4dp"
+                android:text="Projets" android:textColor="#E2ECF7" android:textSize="12sp" android:maxLines="1" />
+        </LinearLayout>
+    </LinearLayout>
+</LinearLayout>

@@ -172,6 +172,7 @@ class SettingsActivity : Activity() {
 
         val wantWake = wake.isChecked
         prefs.wakeWordEnabled = wantWake
+        AtlasWidgets.refreshAll(this)
         if (wantWake) {
             if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
                 askPermissions(); Toast.makeText(this, "Autorise le micro, puis enregistre à nouveau.", Toast.LENGTH_LONG).show()

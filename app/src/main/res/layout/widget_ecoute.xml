@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 2×1 : interrupteur de l'écoute du mot « Atlas » -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/w_racine" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="horizontal" android:gravity="center_vertical" android:background="@drawable/widget_pill"
+    android:paddingStart="8dp" android:paddingEnd="12dp">
+    <ImageView android:id="@+id/w_icone" android:layout_width="40dp" android:layout_height="40dp"
+        android:background="@drawable/widget_rond_sombre" android:padding="9dp" android:src="@drawable/ic_mic"
+        android:contentDescription="Écoute « Atlas »" />
+    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+        android:layout_marginStart="10dp" android:orientation="vertical">
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:text="« Atlas »" android:textColor="#E2ECF7" android:textSize="14sp" android:textStyle="bold" android:maxLines="1" />
+        <TextView android:id="@+id/w_etat" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:text="Écoute coupée" android:textColor="#7B8BA1" android:textSize="12sp" android:maxLines="1" />
+    </LinearLayout>
+</LinearLayout>

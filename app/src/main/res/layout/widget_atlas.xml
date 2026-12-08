@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 1×1 : le logo d'Atlas, on touche pour lui parler -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/w_racine" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:gravity="center">
+    <ImageView android:id="@+id/w_embleme" android:layout_width="54dp" android:layout_height="54dp"
+        android:background="@drawable/widget_embleme" android:padding="5dp" android:scaleType="fitCenter"
+        android:src="@drawable/atlas_emblem" android:contentDescription="Parler à Atlas" />
+    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="3dp"
+        android:text="Atlas" android:textColor="#FFFFFF" android:textSize="12sp" android:shadowColor="#AA000000"
+        android:shadowRadius="4" android:shadowDy="1" />
+</LinearLayout>

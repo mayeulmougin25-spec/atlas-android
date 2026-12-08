@@ -152,7 +152,10 @@ object AtlasSession {
     private fun persist() {
         val id = currentId
         val snapshot = entries.toList()
-        io.execute { runCatching { history.save(id, snapshot) } }
+        io.execute {
+            runCatching { history.save(id, snapshot) }
+            runCatching { AtlasWidgets.onConversation(app, snapshot, id) }   // widget « Dernière réponse »
+        }
     }
 
     /** Rouvre une conversation de l'historique ; Atlas se souvient de ce qui s'y est dit. */
@@ -201,6 +204,7 @@ object AtlasSession {
 
     private fun setState(s: State) {
         state = s; notifyUi()
+        io.execute { runCatching { AtlasWidgets.refreshAll(app) } }   // « Je t'écoute… » sur les widgets
     }
 
     // ===================================================================== //

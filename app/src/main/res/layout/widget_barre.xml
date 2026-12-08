@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 4×1 : barre « Demande à Atlas… » avec le micro et Atlas Live -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/w_racine" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="horizontal" android:gravity="center_vertical" android:background="@drawable/widget_pill"
+    android:paddingStart="6dp" android:paddingEnd="6dp">
+    <ImageView android:id="@+id/w_embleme" android:layout_width="38dp" android:layout_height="38dp"
+        android:background="@drawable/widget_embleme" android:padding="3dp" android:src="@drawable/atlas_emblem"
+        android:contentDescription="Atlas" />
+    <TextView android:id="@+id/w_ecrire" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
+        android:gravity="center_vertical" android:paddingStart="12dp" android:paddingEnd="6dp"
+        android:text="Demande à Atlas…" android:textColor="#9FB0C5" android:textSize="15sp" android:maxLines="1" />
+    <ImageView android:id="@+id/w_live" android:layout_width="40dp" android:layout_height="40dp"
+        android:background="@drawable/widget_rond_sombre" android:padding="9dp" android:src="@drawable/ic_live"
+        android:contentDescription="Atlas Live" />
+    <ImageView android:id="@+id/w_parler" android:layout_width="42dp" android:layout_height="42dp" android:layout_marginStart="6dp"
+        android:background="@drawable/widget_rond_cyan" android:padding="10dp" android:src="@drawable/ic_mic"
+        android:contentDescription="Parler à Atlas" />
+</LinearLayout>

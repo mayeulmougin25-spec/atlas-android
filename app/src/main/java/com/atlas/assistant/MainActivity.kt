@@ -110,6 +110,18 @@ class MainActivity : Activity() {
             if (Build.VERSION.SDK_INT >= 27) setShowWhenLocked(true)
             if (hasMic()) AtlasSession.startListening() else askMic()
         }
+        // Ouvert depuis un widget de l'écran d'accueil
+        when (i?.getStringExtra(AtlasWidgets.EXTRA_ACTION)) {
+            "ecrire" -> input.postDelayed({
+                input.requestFocus()
+                (getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager)
+                    .showSoftInput(input, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
+            }, 300)
+            "conversation" -> i.getStringExtra(AtlasWidgets.EXTRA_CONVERSATION)?.let { id ->
+                if (id != AtlasSession.currentId && AtlasSession.history.exists(id)) AtlasSession.open(id)
+            }
+        }
+        i?.removeExtra(AtlasWidgets.EXTRA_ACTION)
     }
 
     override fun onResume() {

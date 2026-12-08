@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 4×2 : la dernière réponse d'Atlas -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/w_racine" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:background="@drawable/widget_bg" android:padding="12dp">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="horizontal" android:gravity="center_vertical">
+        <ImageView android:layout_width="26dp" android:layout_height="26dp" android:background="@drawable/widget_embleme"
+            android:padding="2dp" android:src="@drawable/atlas_emblem" android:contentDescription="Atlas" />
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="8dp"
+            android:text="ATLAS" android:textColor="#7DD3FC" android:textSize="13sp" android:textStyle="bold" android:letterSpacing="0.3" />
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:text=" AI" android:textColor="#E11D2A" android:textSize="13sp" android:textStyle="bold" android:letterSpacing="0.3" />
+        <TextView android:id="@+id/w_etat" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+            android:gravity="end" android:text="En ligne" android:textColor="#7B8BA1" android:textSize="11sp" android:maxLines="1" />
+    </LinearLayout>
+    <TextView android:id="@+id/w_question" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginTop="8dp" android:text="" android:textColor="#7B8BA1" android:textSize="12sp"
+        android:maxLines="1" android:ellipsize="end" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+        android:orientation="horizontal" android:gravity="bottom">
+        <TextView android:id="@+id/w_reponse" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
+            android:layout_marginTop="4dp" android:text="Touche le micro et pose ta question."
+            android:textColor="#E2ECF7" android:textSize="14sp" android:lineSpacingExtra="2dp" android:ellipsize="end" android:maxLines="5" />
+        <ImageView android:id="@+id/w_parler" android:layout_width="44dp" android:layout_height="44dp" android:layout_marginStart="8dp"
+            android:background="@drawable/widget_rond_cyan" android:padding="10dp" android:src="@drawable/ic_mic"
+            android:contentDescription="Parler à Atlas" />
+    </LinearLayout>
+</LinearLayout>

@@ -95,6 +95,35 @@
             android:label="Réglages d'Atlas"
             android:windowSoftInputMode="adjustResize" />
 
+        <!-- Widgets de l'écran d'accueil -->
+        <receiver android:name=".WidgetAtlas" android:exported="false" android:label="@string/widget_atlas_nom">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_atlas_info" />
+        </receiver>
+        <receiver android:name=".WidgetBarre" android:exported="false" android:label="@string/widget_barre_nom">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_barre_info" />
+        </receiver>
+        <receiver android:name=".WidgetRaccourcis" android:exported="false" android:label="@string/widget_raccourcis_nom">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_raccourcis_info" />
+        </receiver>
+        <receiver android:name=".WidgetReponse" android:exported="false" android:label="@string/widget_reponse_nom">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_reponse_info" />
+        </receiver>
+        <receiver android:name=".WidgetEcoute" android:exported="false" android:label="@string/widget_ecoute_nom">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_ecoute_info" />
+        </receiver>
+        <activity
+            android:name=".WidgetActionActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity="com.atlas.assistant.widget"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
         <!-- Écoute du mot « Atlas » -->
         <service
             android:name=".WakeWordService"

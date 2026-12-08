@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_atlas_nom">Atlas</string>
+    <string name="widget_atlas_desc">Le logo d\'Atlas : touche-le pour lui parler.</string>
+    <string name="widget_barre_nom">Barre Atlas</string>
+    <string name="widget_barre_desc">Écris ou parle à Atlas, ou lance Atlas Live.</string>
+    <string name="widget_raccourcis_nom">Raccourcis Atlas</string>
+    <string name="widget_raccourcis_desc">Parler, écrire, Live et projets en un geste.</string>
+    <string name="widget_reponse_nom">Dernière réponse</string>
+    <string name="widget_reponse_desc">Affiche la dernière réponse d\'Atlas ; touche le micro pour continuer.</string>
+    <string name="widget_ecoute_nom">Écoute « Atlas »</string>
+    <string name="widget_ecoute_desc">Active ou coupe l\'écoute du mot « Atlas ».</string>
+</resources>
