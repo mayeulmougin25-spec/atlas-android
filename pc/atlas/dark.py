@@ -8,6 +8,7 @@
   (sauf la mémoire), avec la même demande de confirmation pour les actions sensibles.
 """
 
+import re
 import threading
 
 import ollama
@@ -155,8 +156,73 @@ def demander(user: str, texte: str, mid: str, on_event=None, fichiers: list[str]
     with _lock:
         b = _cerveau(user, mid)
         _envois.setdefault(user, []).extend(fichiers or [])
+    if not fichiers and demande_image(texte):
+        return _marquer(_image(b, texte, mid, on_event), mid, texte)
     rep = b.ask(texte, fichiers, voix, on_event=on_event)
     return _marquer(rep, mid, texte)
+
+
+# --------------------------------------------------------------------------- #
+#  Images : Atlas lance lui-même Stable Diffusion (les petits modèles inventent
+#  souvent de faux liens d'images au lieu d'utiliser l'outil)
+# --------------------------------------------------------------------------- #
+_VERBE = re.compile(r"\b(g[ée]n[èe]re\w*|dessine\w*|cr[ée]e\w*|fai[st]\w*|faire|montre\w*|imagine\w*|produi\w*)\b", re.I)
+_OBJET = re.compile(r"\b(images?|dessins?|photos?|illustrations?|portraits?|fonds? d'[ée]cran|wallpapers?|"
+                    r"logos?|affiches?|posters?|avatars?)\b", re.I)
+_SEUL = re.compile(r"^\s*(dessine|dessine-moi|g[ée]n[èe]re une image|image d[e'u])", re.I)
+
+PROMPT_SD = (
+    "You write prompts for Stable Diffusion. Turn the user's request into ONE detailed English prompt "
+    "(subject, style, lighting, framing, quality keywords), comma-separated. Reply with the prompt only: "
+    "no quotes, no explanation, no other language."
+)
+
+
+def demande_image(texte: str) -> bool:
+    return bool(_SEUL.search(texte) or (_VERBE.search(texte) and _OBJET.search(texte)))
+
+
+def _image(b, texte: str, mid: str, on_event=None) -> dict:
+    from .brain import Brain, _strip_cjk
+    from .tools import CURRENT, describe_call, run_tool, take_produced
+
+    def ev(kind, t=""):
+        if on_event:
+            on_event(kind, t)
+
+    with Brain.lock:
+        ev("delta", "Je prépare l'image avec Stable Diffusion… (ça peut prendre quelques minutes)")
+        try:
+            r = _client().chat(model=mid, keep_alive=GARDER, options={"temperature": 0.4},
+                               messages=[{"role": "system", "content": PROMPT_SD},
+                                         {"role": "user", "content": texte}])
+            prompt = _strip_cjk(r.message.content or "").strip().strip('"«»').strip()
+        except Exception:
+            prompt = ""
+        prompt = prompt.splitlines()[0][:900] if prompt else texte
+        # Qwen libère la mémoire avant que Stable Diffusion charge son propre modèle
+        try:
+            _client().generate(model=mid, prompt="", keep_alive=0)
+        except Exception:
+            pass
+        CURRENT["role"] = "admin"
+        take_produced()
+        out = run_tool("generate_image", {"prompt": prompt})
+        files = take_produced()
+        ev("reset")
+        if files:
+            texte_rep = f"Voilà ton image.\n\n*Description utilisée : {prompt}*"
+        else:
+            texte_rep = "Je n'ai pas pu créer l'image. " + out.text.removeprefix("Erreur : ").replace(
+                "Explique à l'utilisateur de ", "Il faut ")
+        action = describe_call("generate_image", {"prompt": prompt})
+        # la conversation privée garde la trace (pour la suite de la discussion)
+        b.transcript.append(("user", texte))
+        b.transcript.append(("assistant", texte_rep + "".join(f"\n[Fichier créé : {f['name']}]" for f in files)))
+        b.native_engine = None
+        b._remember("user", texte)
+        b._remember("assistant", texte_rep, files=files, actions=[action], engine="local")
+    return {"text": texte_rep, "actions": [action], "files": files, **({} if files else {"error": True})}
 
 
 def confirmer(user: str, confirm_id: str, ok: bool) -> dict:
@@ -166,8 +232,17 @@ def confirmer(user: str, confirm_id: str, ok: bool) -> dict:
     return _marquer(b.confirm(confirm_id, ok), b.local_model or "", "")
 
 
+_FAUSSE_IMAGE = re.compile(r"!\[[^\]]*\]\((https?://[^)\s]+)\)")
+
+
 def _marquer(rep: dict, mid: str, question: str) -> dict:
     rep = {**rep, "engine": "dark", "model": mid}
+    texte = rep.get("text") or ""
+    if _FAUSSE_IMAGE.search(texte) and not rep.get("files"):
+        # image « inventée » par le modèle : le lien ne mène à rien
+        rep["text"] = (_FAUSSE_IMAGE.sub("", texte).strip() +
+                       "\n\n*(Le modèle a inventé un lien d'image. Pour une vraie image, demande "
+                       "« génère une image de … ».)*")
     if question and not rep.get("confirm"):
         rep["question"] = question
     return rep
