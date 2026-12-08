@@ -585,6 +585,7 @@ def retry(body: EngineIn, u: dict = Depends(user)):
 
 # --- Dark Atlas : modèles locaux sans filtre, en navigation privée (créateur seulement) ---
 from . import dark  # noqa: E402
+dark.supprimer_crees()   # restes d'une session Dark Atlas fermée sans « Quitter »
 
 
 class DarkChatIn(BaseModel):

@@ -421,7 +421,7 @@
 
     <div id="dark-bar">
       <span class="dark-title">DARK ATLAS</span>
-      <span class="dark-sub">Navigation privée · rien n'est enregistré</span>
+      <span class="dark-sub" title="Les images et fichiers créés ici sont supprimés en quittant : télécharge ceux que tu veux garder.">Navigation privée · rien n'est enregistré</span>
       <span class="spacer"></span>
       <select id="dark-model" title="Modèle local sans filtre"></select>
       <span id="dark-dl"></span>
@@ -1628,7 +1628,7 @@ async function enterDark() {
   document.body.classList.add("dark-atlas");
   closePane(); log.innerHTML = ""; pending = []; renderPending(); updateCompact();
   darkGreet = $("greet").innerHTML;
-  $("greet").textContent = "Dark Atlas · rien de ce que tu écris ici n'est enregistré.";
+  $("greet").textContent = "Dark Atlas · rien n'est enregistré. Les images créées ici sont supprimées en quittant : télécharge celles que tu veux garder.";
   input.placeholder = "Écris à Dark Atlas…";
   try { renderMenu(); } catch {}
   await refreshDark();

@@ -8,8 +8,10 @@
   (sauf la mémoire), avec la même demande de confirmation pour les actions sensibles.
 """
 
+import json
 import re
 import threading
+from pathlib import Path
 
 import ollama
 
@@ -129,9 +131,43 @@ def _cerveau(user: str, mid: str):
     return b
 
 
+# Fichiers créés en Dark Atlas (images, documents) : supprimés en quittant, sauf ceux que tu as
+# téléchargés (le téléchargement en garde une copie dans ton dossier Téléchargements).
+# La liste est gardée sur le disque pour les supprimer aussi si Atlas a été fermé avant.
+def _fichier_crees():
+    from .config import DATA_DIR
+    return DATA_DIR / "dark_a_supprimer.json"
+
+
+def _crees() -> list[str]:
+    try:
+        return json.loads(_fichier_crees().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+
+
+def _noter_crees(noms: list[str]):
+    if noms:
+        with _lock:
+            _fichier_crees().write_text(json.dumps(sorted(set(_crees() + noms))), encoding="utf-8")
+
+
+def supprimer_crees():
+    from .config import OUTPUT_DIR
+    noms = _crees()
+    for nom in noms:
+        try:
+            (OUTPUT_DIR / Path(nom).name).unlink(missing_ok=True)
+        except OSError:
+            pass
+    _fichier_crees().unlink(missing_ok=True)
+
+
 def oublier(user: str):
-    """Quitter Dark Atlas : la conversation et les fichiers envoyés pendant la session disparaissent."""
+    """Quitter Dark Atlas : la conversation, les fichiers envoyés et les fichiers créés pendant
+    la session disparaissent (sauf les copies que tu as téléchargées)."""
     from . import attachments
+    supprimer_crees()
     with _lock:
         _cerveaux.pop(user, None)
         envoyes = _envois.pop(user, [])
@@ -244,6 +280,7 @@ _FAUSSE_IMAGE = re.compile(r"!\[[^\]]*\]\((https?://[^)\s]+)\)")
 
 def _marquer(rep: dict, mid: str, question: str) -> dict:
     rep = {**rep, "engine": "dark", "model": mid}
+    _noter_crees([f["name"] for f in rep.get("files") or [] if f.get("url", "").startswith("/files/")])
     texte = rep.get("text") or ""
     if _FAUSSE_IMAGE.search(texte) and not rep.get("files"):
         # image « inventée » par le modèle : le lien ne mène à rien
