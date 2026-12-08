@@ -7,6 +7,7 @@ import json
 import re
 import secrets
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -92,6 +93,40 @@ def _ensure_api_flag(forge: Path):
                 lines[i] = line.rstrip() + " --api"
                 f.write_text("\r\n".join(lines) + "\r\n", encoding="utf-8")
             return
+    # pas de ligne COMMANDLINE_ARGS : on l'ajoute avant le lancement de webui.bat
+    at = next((i for i, l in enumerate(lines) if l.strip().lower().startswith("call webui.bat")), len(lines))
+    lines.insert(at, "set COMMANDLINE_ARGS=--api")
+    f.write_text("\r\n".join(lines) + "\r\n", encoding="utf-8")
+
+
+def _api_ok() -> bool:
+    try:
+        _sd_get("/sdapi/v1/options", 5)
+        return True
+    except Exception:
+        return False
+
+
+def _restart_without_api(forge: Path) -> bool:
+    """Forge a été ouvert à la main sans --api : on ferme ce Forge-là (seulement s'il vient
+    bien du dossier de Forge) pour le relancer avec l'option. Windows seulement."""
+    if os.name != "nt":
+        return False
+    port = urllib.parse.urlparse(config.SD_URL).port or 7860
+    ps = (f"$c = Get-NetTCPConnection -LocalPort {port} -State Listen -ErrorAction SilentlyContinue | "
+          "Select-Object -First 1; if ($c) { $p = Get-CimInstance Win32_Process -Filter \"ProcessId=$($c.OwningProcess)\"; "
+          "Write-Output \"$($p.ProcessId)|$($p.CommandLine)\" }")
+    try:
+        r = subprocess.run(["powershell", "-NoProfile", "-Command", ps], capture_output=True, text=True,
+                           timeout=30, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        pid, _, cmd = r.stdout.strip().partition("|")
+        if not pid.isdigit() or str(forge).lower() not in cmd.lower().replace("/", "\\"):
+            return False
+        subprocess.run(["taskkill", "/F", "/T", "/PID", pid], capture_output=True, timeout=30)
+        time.sleep(3)
+        return True
+    except Exception:
+        return False
 
 
 def model_count(forge: Path) -> int:
@@ -102,9 +137,14 @@ def model_count(forge: Path) -> int:
 def start_forge(wait: int = 420) -> str:
     """Lance Forge en arrière-plan si besoin. Renvoie "" si prêt, sinon un message d'erreur."""
     with _forge_lock:
-        if _sd_alive():
-            return ""
         forge = find_forge()
+        if _sd_alive():
+            if _api_ok():
+                return ""
+            # Forge tourne sans --api (ouvert à la main) : on le relance nous-mêmes
+            if not forge or not _restart_without_api(forge):
+                return ("Erreur : Forge tourne mais sans l'option --api. Il faut fermer la fenêtre de Forge "
+                        "puis redemander l'image : Atlas le relancera avec la bonne option.")
         if not forge:
             return ("Erreur : Stable Diffusion Forge n'est pas installé sur ce PC (ou introuvable). "
                     "Explique à l'utilisateur de suivre la partie « Création d'images » du README d'Atlas, "
