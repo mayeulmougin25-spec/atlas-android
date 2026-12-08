@@ -433,6 +433,7 @@ def status(u: dict = Depends(user)):
         "claude_ready": config.has_claude_credentials(),
         "conversation_id": b.conv["id"],
         "role": u["role"],
+        "deezer_profile": config.DEEZER_PROFILE if u["role"] == "admin" else "",
     }
 
 
@@ -466,6 +467,29 @@ def set_mistral_key(body: MistralKeyIn, u: dict = Depends(admin)):
     env.write_text("\n".join(lines) + "\n", encoding="utf-8")
     config.MISTRAL_API_KEY = key
     return {"ok": True, "mistral_ready": bool(key)}
+
+
+class DeezerProfileIn(BaseModel):
+    profile: str
+
+
+@app.post("/api/deezer-profile")
+def set_deezer_profile(body: DeezerProfileIn, u: dict = Depends(admin)):
+    """Enregistre le profil Deezer public dans .env (pour lancer ses playlists à la voix)."""
+    from . import tools
+    uid, nom = "", ""
+    if body.profile.strip():
+        try:
+            uid, nom = tools.deezer_profile_id(body.profile)
+        except ValueError as e:
+            raise HTTPException(400, str(e))
+    env = config.ROOT / ".env"
+    lines = env.read_text(encoding="utf-8").splitlines() if env.exists() else []
+    lines = [l for l in lines if not l.strip().startswith("ATLAS_DEEZER_PROFILE=")]
+    lines.append(f"ATLAS_DEEZER_PROFILE={uid}")
+    env.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    config.DEEZER_PROFILE = uid
+    return {"ok": True, "id": uid, "name": nom}
 
 
 class PhoneChatIn(BaseModel):

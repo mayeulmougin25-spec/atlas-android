@@ -403,6 +403,126 @@ def _deezer_app_installed() -> bool:
     return False
 
 
+# --- Les playlists de l'utilisateur (profil Deezer public) ---
+_playlists_cache: dict = {"id": None, "time": 0.0, "items": []}
+
+
+def _norm(t: str) -> str:
+    import re
+    import unicodedata
+    t = unicodedata.normalize("NFKD", t or "").encode("ascii", "ignore").decode().lower()
+    return re.sub(r"[^a-z0-9]+", " ", t).strip()
+
+
+def deezer_profile_id(text: str) -> tuple[str, str]:
+    """Lien ou numéro de profil Deezer -> (numéro, nom affiché). Lève ValueError si introuvable."""
+    import re
+    import urllib.request
+    text = (text or "").strip()
+    m = re.search(r"profile/(\d+)", text) or re.fullmatch(r"(\d{3,})", text)
+    if not m and text.startswith(("http://", "https://", "link.deezer", "deezer.page")):
+        url = text if text.startswith("http") else "https://" + text
+        try:                                        # lien court de partage : on suit la redirection
+            req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+            with urllib.request.urlopen(req, timeout=10) as r:
+                final, body = r.geturl(), r.read(200000).decode("utf-8", "ignore")
+            m = re.search(r"profile/(\d+)", final) or re.search(r"profile/(\d+)", body)
+        except Exception:
+            m = None
+    if not m:
+        raise ValueError("Je ne trouve pas de numéro de profil dans ce lien.")
+    uid = m.group(1)
+    try:
+        req = urllib.request.Request(f"https://api.deezer.com/user/{uid}", headers={"User-Agent": "Atlas"})
+        with urllib.request.urlopen(req, timeout=10) as r:
+            data = json.loads(r.read())
+    except Exception as e:
+        raise ValueError(f"Deezer ne répond pas ({e}).")
+    if "error" in data:
+        raise ValueError("Ce profil Deezer n'existe pas ou n'est pas public.")
+    return uid, data.get("name", "")
+
+
+def _my_playlists() -> list[dict]:
+    from . import config
+    if not config.DEEZER_PROFILE:
+        raise ValueError("Ton profil Deezer n'est pas encore enregistré : menu de ton compte (en bas à gauche) "
+                         "> « Mon profil Deezer », puis colle le lien de ton profil.")
+    uid = config.DEEZER_PROFILE
+    if _playlists_cache["id"] == uid and time.time() - _playlists_cache["time"] < 300:
+        return _playlists_cache["items"]
+    import urllib.request
+    items, url = [], f"https://api.deezer.com/user/{uid}/playlists?limit=100"
+    while url and len(items) < 500:
+        req = urllib.request.Request(url, headers={"User-Agent": "Atlas"})
+        with urllib.request.urlopen(req, timeout=10) as r:
+            data = json.loads(r.read())
+        if "error" in data:
+            raise ValueError("Deezer refuse de montrer tes playlists : vérifie que ton profil est public.")
+        items += data.get("data", [])
+        url = data.get("next")
+    _playlists_cache.update(id=uid, time=time.time(), items=items)
+    return items
+
+
+_LOVED = {"coups de coeur", "coup de coeur", "favoris", "mes favoris", "titres likes", "j aime", "loved", "mes likes"}
+
+
+def _find_playlist(name: str, items: list[dict]):
+    import difflib
+    q = _norm(name).removeprefix("ma playlist ").removeprefix("playlist ").strip()
+    if q in _LOVED or "coup de coeur" in q or "favori" in q:
+        return next((p for p in items if p.get("is_loved_track")), None)
+    best, score = None, 0.0
+    for p in items:
+        t = _norm(p.get("title", ""))
+        s = difflib.SequenceMatcher(None, q, t).ratio()
+        if q and (q == t):
+            s = 2
+        elif q and (q in t or t in q):
+            s = max(s, 0.85)
+        elif set(w for w in q.split() if len(w) >= 3) & set(t.split()):
+            s = max(s, 0.6 + 0.1 * len(set(q.split()) & set(t.split())))
+        if s > score:
+            best, score = p, s
+    return best if score >= 0.55 else None
+
+
+@tool("my_deezer_playlists", "Liste les playlists Deezer de l'utilisateur (son profil public).")
+def my_deezer_playlists():
+    try:
+        items = _my_playlists()
+    except ValueError as e:
+        return str(e)
+    if not items:
+        return "Ton profil Deezer n'a aucune playlist publique."
+    lignes = [f"- {'Coups de cœur' if p.get('is_loved_track') else p.get('title')} ({p.get('nb_tracks', 0)} titres)"
+              for p in items[:60]]
+    return f"Tes playlists Deezer ({len(items)}) :\n" + "\n".join(lignes)
+
+
+@tool("play_my_playlist",
+      "Lance une des playlists Deezer de l'utilisateur (« ma playlist Sport », « mes coups de cœur »). "
+      "name : le nom dit par l'utilisateur.",
+      {"name": {"type": "string"}}, required=("name",))
+def play_my_playlist(name: str):
+    try:
+        items = _my_playlists()
+    except ValueError as e:
+        return str(e)
+    p = _find_playlist(name, items)
+    if not p:
+        noms = ", ".join(x.get("title", "") for x in items[:15])
+        return f"Je ne trouve pas de playlist « {name} ». Tes playlists : {noms}."
+    titre = "tes coups de cœur" if p.get("is_loved_track") else f"ta playlist « {p.get('title')} »"
+    page = f"www.deezer.com/playlist/{p['id']}?autoplay=true"
+    if _deezer_app_installed():
+        _start("deezer://" + page)
+        return f"Je lance {titre} sur Deezer."
+    webbrowser.open("https://" + page)
+    return f"J'ouvre {titre} sur Deezer dans le navigateur."
+
+
 @tool("play_music",
       "Joue de la musique sur le PC avec Deezer (l'appli de musique de l'utilisateur). "
       "kind : track (une chanson), album, artist (un artiste), playlist, flow (« mon Flow », la radio perso Deezer). "

@@ -35,6 +35,7 @@ class SettingsActivity : Activity() {
     private val prefs get() = AtlasSession.prefs
     private lateinit var apiKey: EditText
     private lateinit var mistralKey: EditText
+    private lateinit var deezer: EditText
     private lateinit var name: EditText
     private lateinit var profile: EditText
     private lateinit var pcUrl: EditText
@@ -79,6 +80,11 @@ class SettingsActivity : Activity() {
             "La clé API Mistral ci-dessous est payante à l'usage : laisse-la vide pour rester gratuit.")
         mistralKey = field("Clé API Mistral (payante, facultatif)", prefs.mistralKey, secret = true)
         name = field("Ton prénom", prefs.userName)
+
+        section("🎵 Musique : Deezer")
+        note("Pour dire « Mets ma playlist Sport » : colle le lien de ton profil Deezer (dans Deezer : ton profil > " +
+            "Partager > Copier le lien). Ton profil et tes playlists doivent être publics.")
+        deezer = field("Lien de ton profil Deezer", prefs.deezerProfile)
 
 
         section("2. Autorisations")
@@ -153,6 +159,7 @@ class SettingsActivity : Activity() {
     private fun save() {
         prefs.apiKey = apiKey.text.toString()
         prefs.mistralKey = mistralKey.text.toString()
+        prefs.deezerProfile = deezer.text.toString()
         prefs.userName = name.text.toString()
         if (profile.text.toString().trim() != prefs.profile) {
             prefs.profile = profile.text.toString()

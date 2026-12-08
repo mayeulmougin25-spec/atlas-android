@@ -10,6 +10,7 @@ L'appli Atlas pour ton téléphone : un assistant qui remplace Google Assistant,
 | « Appelle Maman », « Envoie un SMS à Léo : j'arrive » | appelle ou envoie, **après ta confirmation** (« oui » / « non ») |
 | « Ouvre WhatsApp », « Allume la lampe », « Baisse le son » | contrôle le téléphone |
 | « Emmène-moi à la gare », « Mets du Daft Punk », « Lance mon Flow » | lance le GPS ou la musique |
+| « Mets ma playlist Sport », « Quelles sont mes playlists ? » | lance tes playlists Deezer (colle le lien de ton profil Deezer public dans ⚙ Réglages > Musique) |
 | « Quel temps fait-il demain ? », « Qui a gagné le match ? » | cherche sur internet |
 | « Retiens que mon frère s'appelle Hugo » | s'en souvient pour toujours |
 | « Mets Get Lucky sur le PC », « Éteins le PC » | transmet à Atlas sur ton PC (si relié) |

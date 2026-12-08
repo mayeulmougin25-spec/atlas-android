@@ -170,6 +170,15 @@ class PhoneTools(private val ctx: Context, private val prefs: Prefs) {
             listOf("query"),
         ) { a -> playMusic(a.str("query")!!, a.str("app") ?: "deezer", a.str("kind") ?: "track") },
         AtlasTool(
+            "my_deezer_playlists", "Liste les playlists Deezer de l'utilisateur (son profil public).",
+            emptyMap(), emptyList(),
+        ) { _ -> myPlaylists() },
+        AtlasTool(
+            "play_my_playlist", "Lance une des playlists Deezer de l'utilisateur (« ma playlist Sport », " +
+                "« mes coups de cœur »). name : le nom dit par l'utilisateur.",
+            mapOf("name" to str()), listOf("name"),
+        ) { a -> playMyPlaylist(a.str("name")!!) },
+        AtlasTool(
             "media_control", "Contrôle la lecture en cours : play_pause, next, previous.",
             mapOf("action" to str(enum = listOf("play_pause", "next", "previous"))), listOf("action"),
         ) { a ->
@@ -349,6 +358,113 @@ class PhoneTools(private val ctx: Context, private val prefs: Prefs) {
         }
         DeezerHit(type, o.getLong("id"), label)
     }.getOrNull()
+
+    // --- Les playlists de l'utilisateur (profil Deezer public) ---
+    private data class Playlist(val id: Long, val title: String, val tracks: Int, val loved: Boolean)
+    private var playlistsCache: Pair<Long, List<Playlist>>? = null
+    private var profileCache: Pair<String, String>? = null      // (texte des réglages, numéro)
+
+    private fun httpGet(url: String): String {
+        val conn = URL(url).openConnection() as HttpURLConnection
+        conn.connectTimeout = 8000; conn.readTimeout = 8000
+        conn.setRequestProperty("User-Agent", "Mozilla/5.0 (Android) Atlas")
+        conn.instanceFollowRedirects = true
+        return conn.inputStream.bufferedReader().use { it.readText() }.also { conn.disconnect() }
+    }
+
+    /** Lien ou numéro de profil (réglages) -> numéro du profil Deezer. */
+    private fun deezerUserId(): String {
+        val raw = prefs.deezerProfile
+        if (raw.isBlank()) throw IllegalStateException(
+            "Ton profil Deezer n'est pas enregistré : ouvre les réglages d'Atlas, rubrique Musique, et colle le lien de ton profil.")
+        profileCache?.let { if (it.first == raw) return it.second }
+        val re = Regex("profile/(\\d+)")
+        var id = re.find(raw)?.groupValues?.get(1) ?: Regex("^\\d{3,}$").find(raw)?.value
+        if (id == null && (raw.startsWith("http") || raw.startsWith("link.deezer"))) {
+            // Lien court de partage : on suit la redirection
+            val url = if (raw.startsWith("http")) raw else "https://$raw"
+            id = runCatching {
+                val conn = URL(url).openConnection() as HttpURLConnection
+                conn.instanceFollowRedirects = true
+                conn.setRequestProperty("User-Agent", "Mozilla/5.0 (Android) Atlas")
+                conn.connectTimeout = 8000; conn.readTimeout = 8000
+                val body = conn.inputStream.bufferedReader().use { it.readText().take(200000) }
+                re.find(conn.url.toString())?.groupValues?.get(1) ?: re.find(body)?.groupValues?.get(1)
+            }.getOrNull()
+        }
+        id ?: throw IllegalStateException("Je ne trouve pas de numéro de profil dans le lien Deezer des réglages.")
+        profileCache = raw to id
+        return id
+    }
+
+    private fun playlists(): List<Playlist> {
+        val uid = deezerUserId()
+        playlistsCache?.let { if (System.currentTimeMillis() - it.first < 300_000 && profileCache?.second == uid) return it.second }
+        val out = mutableListOf<Playlist>()
+        var url: String? = "https://api.deezer.com/user/$uid/playlists?limit=100"
+        while (url != null && out.size < 500) {
+            val json = JSONObject(httpGet(url))
+            if (json.has("error")) throw IllegalStateException("Deezer refuse de montrer tes playlists : vérifie que ton profil est public.")
+            val arr = json.optJSONArray("data") ?: JSONArray()
+            for (i in 0 until arr.length()) {
+                val o = arr.getJSONObject(i)
+                out += Playlist(o.getLong("id"), o.optString("title"), o.optInt("nb_tracks"), o.optBoolean("is_loved_track"))
+            }
+            url = json.optString("next").ifBlank { null }
+        }
+        playlistsCache = System.currentTimeMillis() to out
+        return out
+    }
+
+    private fun norm(t: String) = Normalizer.normalize(t, Normalizer.Form.NFD)
+        .replace(Regex("\\p{M}+"), "").lowercase().replace(Regex("[^a-z0-9]+"), " ").trim()
+
+    private fun similar(a: String, b: String): Double {          // ressemblance de 0 à 1 (bigrammes)
+        fun grams(s: String) = s.windowed(2).toSet()
+        val ga = grams(a); val gb = grams(b)
+        if (ga.isEmpty() || gb.isEmpty()) return 0.0
+        return 2.0 * (ga intersect gb).size / (ga.size + gb.size)
+    }
+
+    private fun findPlaylist(name: String, items: List<Playlist>): Playlist? {
+        val q = norm(name).removePrefix("ma playlist ").removePrefix("playlist ").trim()
+        if ("coup de coeur" in q || "coups de coeur" in q || "favori" in q || q == "mes likes" || q == "titres likes")
+            return items.firstOrNull { it.loved }
+        val qWords = q.split(" ").filter { it.length >= 3 }.toSet()
+        return items.map { p ->
+            val t = norm(p.title)
+            val s = when {
+                q == t -> 2.0
+                q.isNotEmpty() && (t.contains(q) || q.contains(t)) -> 0.85
+                (qWords intersect t.split(" ").toSet()).isNotEmpty() -> maxOf(similar(q, t), 0.6)
+                else -> similar(q, t)
+            }
+            p to s
+        }.maxByOrNull { it.second }?.takeIf { it.second >= 0.55 }?.first
+    }
+
+    private fun myPlaylists(): String {
+        val items = playlists()
+        if (items.isEmpty()) return "Ton profil Deezer n'a aucune playlist publique."
+        return "Tes playlists Deezer (${items.size}) :\n" + items.take(60).joinToString("\n") {
+            "- ${if (it.loved) "Coups de cœur" else it.title} (${it.tracks} titres)"
+        }
+    }
+
+    private fun playMyPlaylist(name: String): String {
+        val items = playlists()
+        val p = findPlaylist(name, items)
+            ?: return "Je ne trouve pas de playlist « $name ». Tes playlists : " + items.take(15).joinToString(", ") { it.title } + "."
+        val titre = if (p.loved) "tes coups de cœur" else "ta playlist « ${p.title} »"
+        if (installed(DEEZER)) {
+            try {
+                launch(Intent(Intent.ACTION_VIEW, Uri.parse("deezer://www.deezer.com/playlist/${p.id}?autoplay=true")).setPackage(DEEZER))
+                return "Je lance $titre sur Deezer."
+            } catch (_: ActivityNotFoundException) { }
+        }
+        launch(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.deezer.com/playlist/${p.id}?autoplay=true")))
+        return "J'ouvre $titre sur Deezer."
+    }
 
     private fun installed(pkg: String) = ctx.packageManager.getLaunchIntentForPackage(pkg) != null
 

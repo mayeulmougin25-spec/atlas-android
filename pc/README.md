@@ -8,6 +8,7 @@ Atlas est un assistant IA qui tourne sur ton PC Windows. Tu lui parles (ou tu lu
 |---|---|
 | « Ouvre Deezer », « Lance Chrome » | ouvre l'application |
 | « Mets Get Lucky de Daft Punk », « Joue l'album Discovery » | lance la musique sur Deezer |
+| « Mets ma playlist Sport », « Lance mes coups de cœur » | lance tes playlists Deezer (profil public, à enregistrer dans le menu de ton compte > « Mon profil Deezer ») |
 | « Mets YouTube », « Cherche des recettes de crêpes » | ouvre le site ou la recherche |
 | « Monte le son », « Chanson suivante », « Pause » | contrôle la musique et le volume |
 | « Rappelle-moi de sortir le linge dans 20 minutes » | te prévient sur le PC **et** le téléphone |

@@ -50,6 +50,9 @@ MISTRAL_API_KEY = os.getenv("MISTRAL_API_KEY", "").strip()
 MISTRAL_MODEL = os.getenv("ATLAS_MISTRAL_MODEL", "mistral-small-latest")
 MISTRAL_LOCAL_MODEL = os.getenv("ATLAS_MISTRAL_LOCAL_MODEL", "mistral").strip()
 
+# Profil Deezer public (numéro ou lien du profil) : pour lancer tes playlists par la voix
+DEEZER_PROFILE = os.getenv("ATLAS_DEEZER_PROFILE", "").strip()
+
 # --- Création d'images (Stable Diffusion sur ce PC, via Forge / AUTOMATIC1111) ---
 SD_URL = os.getenv("ATLAS_SD_URL", "http://127.0.0.1:7860").rstrip("/")
 SD_STEPS = int(os.getenv("ATLAS_SD_STEPS", "0") or 0)       # 0 = choisi selon le modèle

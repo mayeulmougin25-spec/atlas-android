@@ -12,6 +12,11 @@ class Prefs(context: Context) {
         set(v) = sp.edit().putString("api_key", v.trim()).apply()
 
     /** Clé Mistral (gratuite) : cerveau de secours quand Claude ne répond pas. */
+    /** Profil Deezer public (lien ou numéro) : pour lancer ses playlists à la voix. */
+    var deezerProfile: String
+        get() = sp.getString("deezer_profile", "")!!.trim()
+        set(v) = sp.edit().putString("deezer_profile", v.trim()).apply()
+
     var mistralKey: String
         get() = sp.getString("mistral_key", "")!!.trim()
         set(v) = sp.edit().putString("mistral_key", v.trim()).apply()
