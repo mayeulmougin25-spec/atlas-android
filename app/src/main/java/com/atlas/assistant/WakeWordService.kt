@@ -58,6 +58,7 @@ class WakeWordService : Service(), AtlasSession.MicGate {
         fun start(ctx: Context) {
             if (ctx.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) !=
                 android.content.pm.PackageManager.PERMISSION_GRANTED) return
+            if (Battery.saving(ctx) && !enrollRequested) return   // économie de batterie : pas d'écoute permanente
             // Android peut refuser (appli en arrière-plan...) : on ne plante pas pour autant
             try {
                 ctx.startForegroundService(Intent(ctx, WakeWordService::class.java))
@@ -116,6 +117,16 @@ class WakeWordService : Service(), AtlasSession.MicGate {
         }
         AtlasSession.micGate = this
         instance = this
+        // Économie de batterie (mode auto) : on coupe l'écoute dès que la batterie devient faible
+        // ou que l'économiseur d'Android s'active.
+        val f = android.content.IntentFilter().apply {
+            addAction(Intent.ACTION_BATTERY_CHANGED)
+            addAction(android.os.PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
+        }
+        runCatching {
+            if (Build.VERSION.SDK_INT >= 33) registerReceiver(batteryWatch, f, RECEIVER_NOT_EXPORTED)
+            else registerReceiver(batteryWatch, f)
+        }
         LibVosk.setLogLevel(LogLevel.WARNINGS)
         Thread { loadModel() }.start()
     }
@@ -124,7 +135,14 @@ class WakeWordService : Service(), AtlasSession.MicGate {
     // (c'était une cause de plantage). L'écoute reprend à la prochaine ouverture d'Atlas.
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_NOT_STICKY
 
+    private val batteryWatch = object : android.content.BroadcastReceiver() {
+        override fun onReceive(c: Context, i: Intent) {
+            if (!destroyed && !enrollRequested && Battery.saving(c)) stopSelf()
+        }
+    }
+
     override fun onDestroy() {
+        runCatching { unregisterReceiver(batteryWatch) }
         destroyed = true
         if (instance === this) instance = null
         if (AtlasSession.micGate === this) AtlasSession.micGate = null

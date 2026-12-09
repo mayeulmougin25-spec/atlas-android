@@ -168,7 +168,9 @@ class WidgetActionActivity : Activity() {
             return
         }
         prefs.wakeWordEnabled = !prefs.wakeWordEnabled
-        if (prefs.wakeWordEnabled) {
+        if (prefs.wakeWordEnabled && Battery.saving(this)) {
+            Toast.makeText(this, "Économie de batterie active : l'écoute du mot « Atlas » reprendra quand elle sera coupée.", Toast.LENGTH_LONG).show()
+        } else if (prefs.wakeWordEnabled) {
             WakeWordService.start(this)
             Toast.makeText(this, "Dis « Atlas » quand tu veux.", Toast.LENGTH_SHORT).show()
         } else {

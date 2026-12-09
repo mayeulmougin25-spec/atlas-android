@@ -189,7 +189,9 @@ class SettingsActivity : Activity() {
         } else {
             WakeWordService.stop(this)
         }
-        Toast.makeText(this, "Réglages enregistrés", Toast.LENGTH_SHORT).show()
+        if (wantWake && Battery.saving(this))
+            Toast.makeText(this, "Réglages enregistrés. Économie de batterie active : l'écoute du mot « Atlas » reprendra quand elle sera coupée.", Toast.LENGTH_LONG).show()
+        else Toast.makeText(this, "Réglages enregistrés", Toast.LENGTH_SHORT).show()
         finish()
     }
 

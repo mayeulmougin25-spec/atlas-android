@@ -334,6 +334,8 @@ class MainActivity : Activity() {
 
         drawer.addView(View(this).apply { setBackgroundColor(Color.parseColor("#3838BDF8")) }, LinearLayout.LayoutParams(MATCH_PARENT, dp(1)))
         drawer.addView(drawerItem(R.drawable.ic_monitor, "Atlas sur le PC") { openDrawer(false); showPcPower() })
+        drawer.addView(drawerItem(R.drawable.ic_battery, "Économie de batterie · " + when (AtlasSession.prefs.batteryMode) {
+            "on" -> "Activée"; "auto" -> "Auto"; else -> "Désactivée" }) { openDrawer(false); chooseBatteryMode() }
         val name = AtlasSession.prefs.userName.ifBlank { "Mon profil" }
         drawer.addView(drawerItem(R.drawable.ic_settings, "$name · Réglages") {
             openDrawer(false); startActivity(Intent(this, SettingsActivity::class.java))
@@ -368,6 +370,44 @@ class MainActivity : Activity() {
             t >= today - 30 * day -> "Ce mois-ci"
             else -> "Plus ancien"
         }
+    }
+
+    private fun chooseBatteryMode() {
+        val ids = listOf("off", "auto", "on")
+        val names = listOf("Désactivée", "Automatique", "Toujours activée")
+        val about = listOf(
+            "Atlas fonctionne normalement.",
+            "S'active quand l'économiseur d'Android est allumé ou sous ${Battery.LOW} % de batterie (hors charge).",
+            "Atlas économise la batterie en permanence.",
+        )
+        val labels = ids.indices.map { i ->
+            SpannableString(names[i] + "\n" + about[i]).apply {
+                val start = names[i].length + 1
+                setSpan(ForegroundColorSpan(MUTED), start, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                setSpan(android.text.style.RelativeSizeSpan(0.82f), start, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
+        }.toTypedArray<CharSequence>()
+        AlertDialog.Builder(this)
+            .setTitle("Économie de batterie")
+            .setMessage(null)
+            .setSingleChoiceItems(labels, ids.indexOf(AtlasSession.prefs.batteryMode).coerceAtLeast(0)) { d, which ->
+                AtlasSession.prefs.batteryMode = ids[which]
+                d.dismiss()
+                applyBatteryMode()
+            }
+            .setNegativeButton("Fermer", null)
+            .show()
+    }
+
+    /** Coupe ou relance l'écoute du mot « Atlas » selon le mode d'économie. */
+    private fun applyBatteryMode() {
+        val saving = Battery.saving(this)
+        if (saving) WakeWordService.stop(this)
+        else if (AtlasSession.prefs.wakeWordEnabled && hasMic()) WakeWordService.start(this)
+        Toast.makeText(this, if (saving)
+            "Économie de batterie active : pas d'écoute permanente du mot « Atlas », pas d'animation. Le micro reste disponible avec le bouton."
+            else "Économie de batterie inactive : Atlas fonctionne normalement.", Toast.LENGTH_LONG).show()
+        render()
     }
 
     private fun updateModelChip() {
@@ -628,7 +668,7 @@ class MainActivity : Activity() {
         if (drawerOpen && shownSync != AtlasSession.syncVersion) { shownSync = AtlasSession.syncVersion; fillDrawerList() }
         val s = AtlasSession.state
         stateView.text = if (s == State.LISTENING && AtlasSession.partialText.isNotBlank())
-            "« ${AtlasSession.partialText} »" else s.label
+            "« ${AtlasSession.partialText} »" else s.label + (if (Battery.saving(this)) " · Économie de batterie" else "")
         mic.background = if (s == State.LISTENING) GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(OK) } else null
         mic.setImageResource(if (s == State.LISTENING || s == State.SPEAKING) R.drawable.ic_stop else R.drawable.ic_mic)
         mic.imageTintList = android.content.res.ColorStateList.valueOf(if (s == State.LISTENING) BG else TEXT)
@@ -681,7 +721,8 @@ class MainActivity : Activity() {
             if (e.confirmId != null && !e.answered) log.addView(confirmRow(e))
             if (fresh && e === lastEntry) for (i in firstExtra until log.childCount) hiddenAfter += log.getChildAt(i)
         }
-        typingView?.let { typeOut(it, lastEntry!!.text, hiddenAfter) }
+        // En économie de batterie : la réponse s'affiche d'un coup (pas d'animation image par image)
+        if (!Battery.saving(this)) typingView?.let { typeOut(it, lastEntry!!.text, hiddenAfter) }
         scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
     }
 

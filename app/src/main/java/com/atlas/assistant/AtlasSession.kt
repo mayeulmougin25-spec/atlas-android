@@ -213,7 +213,8 @@ object AtlasSession {
 
     private fun setState(s: State) {
         state = s; notifyUi()
-        io.execute { runCatching { AtlasWidgets.refreshAll(app) } }   // « Je t'écoute… » sur les widgets
+        // « Je t'écoute… » sur les widgets (en économie de batterie : seulement au retour au repos)
+        if (s == State.IDLE || !Battery.saving(app)) io.execute { runCatching { AtlasWidgets.refreshAll(app) } }
     }
 
     // ===================================================================== //

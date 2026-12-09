@@ -31,6 +31,11 @@ class Prefs(context: Context) {
         get() = sp.getString("ai_model", "auto")!!
         set(v) = sp.edit().putString("ai_model", v).apply()
 
+    /** Économie de batterie : off, on ou auto (voir Battery). */
+    var batteryMode: String
+        get() = sp.getString("battery_mode", "off")!!
+        set(v) = sp.edit().putString("battery_mode", v).apply()
+
     var userName: String
         get() = sp.getString("user_name", "")!!.trim()
         set(v) = sp.edit().putString("user_name", v.trim()).apply()
