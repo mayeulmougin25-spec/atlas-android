@@ -334,8 +334,14 @@ class MainActivity : Activity() {
 
         drawer.addView(View(this).apply { setBackgroundColor(Color.parseColor("#3838BDF8")) }, LinearLayout.LayoutParams(MATCH_PARENT, dp(1)))
         drawer.addView(drawerItem(R.drawable.ic_monitor, "Atlas sur le PC") { openDrawer(false); showPcPower() })
-        drawer.addView(drawerItem(R.drawable.ic_battery, "Économie de batterie · " + when (AtlasSession.prefs.batteryMode) {
-            "on" -> "Activée"; "auto" -> "Auto"; else -> "Désactivée" }) { openDrawer(false); chooseBatteryMode() }
+        val eco = when (AtlasSession.prefs.batteryMode) {
+            "on" -> "Activée"
+            "auto" -> "Auto"
+            else -> "Désactivée"
+        }
+        drawer.addView(drawerItem(R.drawable.ic_battery, "Économie de batterie · $eco") {
+            openDrawer(false); chooseBatteryMode()
+        })
         val name = AtlasSession.prefs.userName.ifBlank { "Mon profil" }
         drawer.addView(drawerItem(R.drawable.ic_settings, "$name · Réglages") {
             openDrawer(false); startActivity(Intent(this, SettingsActivity::class.java))
