@@ -99,6 +99,7 @@ object AtlasSession {
             apiKey = { prefs.apiKey },
             tools = phoneTools.all(),
             systemPrompt = ::systemPrompt,
+            model = { claudeModel() },
         )
         // On reprend la dernière conversation si elle date de moins de 6 heures
         val last = runCatching { history.list().firstOrNull() }.getOrNull()
@@ -239,15 +240,24 @@ object AtlasSession {
         turnImages.clear()
         val earlier = entries.dropLast(1).filter { !it.error && it.confirmId == null }.map { it.fromUser to it.text }
         worker.execute {
-            // Question simple : d'abord les modèles gratuits du PC
-            if (prefs.freeFirst && Routing.freeCanAnswer(t, files.isNotEmpty())) {
-                val free = runCatching { phoneTools.askPcFree(t, earlier, viaVoice) }.getOrNull()
+            val choice = prefs.aiModel
+            val pcOnly = choice == "local" || choice == "mistral"
+            // Modèle gratuit du PC choisi, ou mode auto avec une question simple : on demande au PC.
+            // Les demandes qui agissent sur le téléphone et les pièces jointes restent pour Claude.
+            val askPc = if (pcOnly) files.isEmpty() && !Routing.needsPhone(t)
+                        else choice == "auto" && prefs.freeFirst && Routing.freeCanAnswer(t, files.isNotEmpty())
+            var note: String? = null
+            if (askPc) {
+                val free = runCatching { phoneTools.askPcFree(t, earlier, viaVoice, if (pcOnly) choice else "auto") }.getOrNull()
                 if (free != null) {
                     syncBrain(free.text)
                     val label = if (free.engine == "claude") "Claude (via le PC)" else "Gratuit · ${engineName(free.engine)} (PC)"
                     main.post { handleReply(Reply(free.text, listOf(label))) }
                     return@execute
                 }
+                if (pcOnly) note = "${modelName(choice)} indisponible (PC injoignable) : réponse de Claude"
+            } else if (pcOnly) {
+                note = if (files.isNotEmpty()) "Pièce jointe : réponse de Claude" else "Action sur le téléphone : réponse de Claude"
             }
             val attachments = runCatching { files.map { Attachments.toAttachment(it) } }.getOrDefault(emptyList())
             var reply = try {
@@ -256,6 +266,8 @@ object AtlasSession {
                 Reply("Oups, une erreur inattendue : ${e.javaClass.simpleName}", error = true)
             }
             if (reply.error && reply.confirmId == null) reply = backup(t, attachments, reply)
+            else if (!reply.error && claudeModel().contains("haiku")) reply = reply.copy(actions = reply.actions + "Claude Haiku 5.5 (rapide)")
+            note?.let { n -> reply = reply.copy(actions = listOf(n) + reply.actions) }
             main.post { handleReply(reply) }
         }
         return true
@@ -290,6 +302,19 @@ object AtlasSession {
         if (problems.isEmpty()) return failed
         return failed.copy(text = failed.text + "\n\nSecours essayés : " + problems.joinToString(" ; "))
     }
+
+    /** Modèles proposés dans l'appli (identifiant enregistré -> nom affiché). */
+    val MODELS = linkedMapOf(
+        "auto" to "Auto",
+        "opus" to "Claude Opus 5.5",
+        "haiku" to "Claude Haiku 5.5",
+        "local" to "Qwen 2.5 (PC)",
+        "mistral" to "Mistral (PC)",
+    )
+    fun modelName(id: String = prefs.aiModel) = MODELS[id] ?: "Auto"
+
+    /** Modèle Claude utilisé sur le téléphone selon le choix fait dans l'appli. */
+    private fun claudeModel() = if (prefs.aiModel == "haiku") "claude-haiku-5-5" else "claude-opus-5-5"
 
     private fun engineName(e: String) = when (e) { "local" -> "qwen2.5"; "mistral" -> "Mistral"; else -> e }
 

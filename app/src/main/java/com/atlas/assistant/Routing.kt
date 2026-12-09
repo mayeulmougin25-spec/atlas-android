@@ -25,6 +25,9 @@ object Routing {
         "|youtube|pause|suivant|précédent|ouvre|lance|réglages|paramètres|batterie|itinéraire|route|navigation|gps" +
         "|emmène|aller à|souviens|retiens|oublie|mémorise|rappel\\p{L}*|pc|ordinateur|allume|éteins|site|heure|date")
 
+    /** true si la demande a besoin des outils du téléphone (SMS, appel, alarme, musique...). */
+    fun needsPhone(text: String): Boolean = PHONE.containsMatchIn(text)
+
     /** true si un modèle gratuit du PC peut répondre. */
     fun freeCanAnswer(text: String, hasFiles: Boolean): Boolean =
         !hasFiles && text.isNotBlank() && text.length <= 500 && !COMPLEX.containsMatchIn(text) && !PHONE.containsMatchIn(text)

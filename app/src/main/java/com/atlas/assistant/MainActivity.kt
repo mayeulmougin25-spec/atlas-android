@@ -55,6 +55,7 @@ class MainActivity : Activity() {
     private lateinit var log: LinearLayout
     private lateinit var scroll: ScrollView
     private lateinit var stateView: TextView
+    private lateinit var modelChip: TextView
     private lateinit var input: EditText
     private lateinit var mic: android.widget.ImageButton
     private lateinit var pendingBar: LinearLayout
@@ -178,6 +179,16 @@ class MainActivity : Activity() {
             addView(title); addView(stateView)
         }
         header.addView(titles, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        // Choix du modèle d'IA (comme sur le PC)
+        modelChip = TextView(this).apply {
+            setTextColor(CYAN); textSize = 12.5f; maxLines = 1
+            setPadding(dp(10), dp(5), dp(10), dp(5))
+            background = rounded(Color.parseColor("#1A38BDF8"), Color.parseColor("#5538BDF8"), 14)
+            contentDescription = "Choisir le modèle d'IA"
+            setOnClickListener { chooseModel() }
+        }
+        updateModelChip()
+        header.addView(modelChip, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { setMargins(0, 0, dp(2), 0) })
         header.addView(iconButton(R.drawable.ic_live, "Atlas Live (caméra)") { openLive() })
         header.addView(iconButton(R.drawable.ic_edit, "Nouvelle conversation") { newConversation() })
         root.addView(header)
@@ -357,6 +368,42 @@ class MainActivity : Activity() {
             t >= today - 30 * day -> "Ce mois-ci"
             else -> "Plus ancien"
         }
+    }
+
+    private fun updateModelChip() {
+        val short = when (AtlasSession.prefs.aiModel) {
+            "opus" -> "Opus"; "haiku" -> "Haiku"; "local" -> "Qwen"; "mistral" -> "Mistral"; else -> "Auto"
+        }
+        modelChip.text = "$short ▾"
+    }
+
+    private fun chooseModel() {
+        val ids = AtlasSession.MODELS.keys.toList()
+        val about = mapOf(
+            "auto" to "Questions simples : gratuit sur le PC. Le reste : Claude.",
+            "opus" to "Le plus intelligent, sur le téléphone.",
+            "haiku" to "Plus rapide et moins cher.",
+            "local" to "Gratuit, sur le PC (il doit être allumé).",
+            "mistral" to "Gratuit, sur le PC (il doit être allumé).",
+        )
+        val labels = ids.map { id ->
+            SpannableString(AtlasSession.MODELS[id] + "\n" + about[id]).apply {
+                val start = AtlasSession.MODELS[id]!!.length + 1
+                setSpan(ForegroundColorSpan(MUTED), start, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                setSpan(android.text.style.RelativeSizeSpan(0.82f), start, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
+        }.toTypedArray<CharSequence>()
+        AlertDialog.Builder(this)
+            .setTitle("Modèle d'IA")
+            .setSingleChoiceItems(labels, ids.indexOf(AtlasSession.prefs.aiModel).coerceAtLeast(0)) { d, which ->
+                AtlasSession.prefs.aiModel = ids[which]
+                updateModelChip()
+                d.dismiss()
+                if (ids[which] == "local" || ids[which] == "mistral")
+                    Toast.makeText(this, "Les SMS, appels, alarmes et pièces jointes restent gérés par Claude.", Toast.LENGTH_LONG).show()
+            }
+            .setNegativeButton("Fermer", null)
+            .show()
     }
 
     private fun renameDialog(c: Conversation) {

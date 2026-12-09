@@ -67,7 +67,8 @@ class AtlasBrain(
     private val apiKey: () -> String,
     private val tools: List<AtlasTool>,
     private val systemPrompt: () -> String,
-    private val model: String = "claude-opus-5-5",
+    /** Modèle Claude à utiliser, relu à chaque question (choix fait dans l'appli). */
+    private val model: () -> String = { "claude-opus-5-5" },
     private val effort: BetaOutputConfig.Effort = BetaOutputConfig.Effort.LOW,
     callerOverride: ClaudeCaller? = null,
 ) {
@@ -314,18 +315,19 @@ class AtlasBrain(
         c.name + "(" + c.args.entries.joinToString(", ") { "${it.key} = ${it.value}" } + ")"
 
     private fun buildParams(): MessageCreateParams {
+        val currentModel = model().ifBlank { "claude-opus-5-5" }
         val b = MessageCreateParams.builder()
-            .model(model)
+            .model(currentModel)
             .maxTokens(16000L)
             .system(systemPrompt())
             .messages(history.toList())
             .outputConfig(BetaOutputConfig.builder().effort(effort).build())
             .cacheControl(BetaCacheControlEphemeral.builder().build())
-            // Si Claude refuse une demande, l'API réessaie avec un autre modèle
-            .addBeta(AnthropicBeta.SERVER_SIDE_FALLBACK_2026_07_01)
-            .fallbacksDefault()
             .addTool(BetaWebSearchTool20260318.builder().maxUses(3L).build())
         tools.forEach { b.addTool(it.toBetaTool()) }
+        // Si Claude refuse une demande, l'API réessaie avec un autre modèle
+        // (Haiku n'accepte pas cette option : seulement pour les grands modèles).
+        if (!currentModel.contains("haiku")) b.addBeta(AnthropicBeta.SERVER_SIDE_FALLBACK_2026_07_01).fallbacksDefault()
         return b.build()
     }
 

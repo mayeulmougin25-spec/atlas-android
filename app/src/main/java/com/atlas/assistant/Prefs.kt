@@ -26,6 +26,11 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("free_first", true)
         set(v) = sp.edit().putBoolean("free_first", v).apply()
 
+    /** Modèle d'IA choisi dans l'appli : auto, opus, haiku, local (qwen2.5 du PC) ou mistral (PC). */
+    var aiModel: String
+        get() = sp.getString("ai_model", "auto")!!
+        set(v) = sp.edit().putString("ai_model", v).apply()
+
     var userName: String
         get() = sp.getString("user_name", "")!!.trim()
         set(v) = sp.edit().putString("user_name", v.trim()).apply()

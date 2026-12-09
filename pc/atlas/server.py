@@ -552,6 +552,7 @@ class PhoneChatIn(BaseModel):
     text: str
     history: list[tuple[bool, str]] = []   # la conversation du téléphone : (toi ?, texte)
     voice: bool = False
+    engine: str = "auto"                   # modèle choisi dans l'appli : auto, local (qwen2.5) ou mistral
 
 
 phone_brains: dict[str, Brain] = {}
@@ -568,6 +569,7 @@ def phone_chat(body: PhoneChatIn, u: dict = Depends(user)):
         b = phone_brains[key] = Brain(key, u["role"])
         b.ephemeral = True
     with Brain.lock:
+        b.forced_engine = body.engine if body.engine in ("local", "mistral") else None
         b.new_conversation()
         for mine, text in body.history[-20:]:
             if text.strip():

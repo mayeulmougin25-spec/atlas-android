@@ -689,12 +689,12 @@ class PhoneTools(private val ctx: Context, private val prefs: Prefs) {
 
     /** Question simple pour les modèles gratuits du PC. null si le PC ne répond pas
      *  (éteint, pas sur le même réseau...) : Claude prend alors le relais. */
-    fun askPcFree(text: String, history: List<Pair<Boolean, String>>, voice: Boolean): FreeAnswer? {
+    fun askPcFree(text: String, history: List<Pair<Boolean, String>>, voice: Boolean, engine: String = "auto"): FreeAnswer? {
         if (prefs.pcUrl.isBlank()) return null
         val session = runCatching { pcSession() }.getOrNull() ?: return null
         val hist = JSONArray()
         for ((mine, t) in history.takeLast(20)) hist.put(JSONArray().put(mine).put(t))
-        val body = JSONObject().put("text", text).put("history", hist).put("voice", voice)
+        val body = JSONObject().put("text", text).put("history", hist).put("voice", voice).put("engine", engine)
         val conn = URL(prefs.pcUrl + "/api/phone-chat").openConnection() as HttpURLConnection
         return try {
             conn.requestMethod = "POST"
