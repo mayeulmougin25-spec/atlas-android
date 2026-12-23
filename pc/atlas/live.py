@@ -67,7 +67,7 @@ class LiveSession:
         self.started = time.time()
         self.lock = threading.Lock()
 
-    def ask(self, text: str, spontaneous: bool = False) -> dict:
+    def ask(self, text: str, spontaneous: bool = False, model: str = "") -> dict:
         if not config.has_claude_credentials():
             return {"text": "Atlas Live a besoin de Claude pour voir ton écran : ajoute ta clé Claude dans le fichier .env.",
                     "error": True}
@@ -93,7 +93,7 @@ class LiveSession:
             ]})
             try:
                 response = anthropic.Anthropic().beta.messages.create(
-                    model=config.CLAUDE_MODEL, max_tokens=1024,
+                    model=model or config.CLAUDE_FAST_MODEL or config.CLAUDE_MODEL, max_tokens=1024,
                     system=_system_prompt(self.user), messages=messages,
                     output_config={"effort": "low"},
                 )
@@ -102,7 +102,7 @@ class LiveSession:
             except anthropic.APIConnectionError:
                 return {"text": "Je n'arrive pas à joindre Claude : vérifie la connexion internet.", "error": True}
             from . import depenses
-            depenses.ajouter(getattr(response, "model", None) or config.CLAUDE_MODEL, response.usage)
+            depenses.ajouter(getattr(response, "model", None) or model or config.CLAUDE_MODEL, response.usage)
             reply = "".join(b.text for b in response.content if b.type == "text").strip()
             if spontaneous:
                 if not reply or reply.strip(" .").upper() == SILENCE:

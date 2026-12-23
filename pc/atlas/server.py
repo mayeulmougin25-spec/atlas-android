@@ -232,7 +232,10 @@ def live_ask(body: LiveIn, u: dict = Depends(admin)):
     text = body.text.strip()
     if not text and not body.spontaneous:
         return {"text": ""}
-    return live.session(u["user"]).ask(text[:2000], body.spontaneous)
+    # Même cerveau que dans la discussion : Haiku de base, Opus ou Fable seulement si on les a choisis
+    mode = brain_for(u).mode
+    model = (config.CLAUDE_TOP_MODEL if mode == "fable" else config.CLAUDE_MODEL if mode == "claude" else "")
+    return live.session(u["user"]).ask(text[:2000], body.spontaneous, model)
 
 
 @app.post("/api/live/stop")

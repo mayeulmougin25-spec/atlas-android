@@ -430,9 +430,9 @@
       <span class="hdr-brand"><span class="emblem-badge"><img src="/assets/logo_emblem.png" alt=""></span></span>
       <span class="model">
         <select id="engine" title="Cerveau utilisé">
-          <option value="auto">Atlas · Auto (gratuit d'abord)</option>
-          <option value="rapide">Atlas · Rapide (Claude Haiku)</option>
-          <option value="claude">Atlas · Claude</option>
+          <option value="auto">Atlas · Auto (gratuit d'abord, puis Haiku)</option>
+          <option value="rapide">Atlas · Haiku (toujours Claude)</option>
+          <option value="claude">Atlas · Opus (plus intelligent, plus cher)</option>
           <option value="mistral">Atlas · Mistral</option>
           <option value="local">Atlas · Local</option>
           <option value="fable">Atlas · Fable (le plus puissant, cher)</option>
@@ -1697,7 +1697,7 @@ let STATUS = {};
 async function refreshStatus() {
   const s = STATUS = await api("/api/status");
   $("engine").value = s.mode;
-  const names = { claude: s.claude_fast_model ? `Claude · ${s.claude_fast_model} / ${s.claude_model}` : `Claude · ${s.claude_model}`,
+  const names = { claude: `Claude · ${s.mode === "claude" || !s.claude_fast_model ? s.claude_model : s.claude_fast_model}`,
                   mistral: `Mistral · ${s.mistral_model}`, local: `Local · ${s.local_model}` };
   if (s.mode === "fable") names.claude = `Claude · ${s.claude_top_model}`;
   $("engine-badge").textContent = names[s.engine] || s.engine;

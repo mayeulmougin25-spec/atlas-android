@@ -465,9 +465,9 @@ class MainActivity : Activity() {
     private fun chooseModel() {
         val ids = AtlasSession.MODELS.keys.toList()
         val about = mapOf(
-            "auto" to "Questions simples : gratuit sur le PC. Le reste : Claude.",
-            "opus" to "Le plus intelligent, sur le téléphone.",
-            "haiku" to "Plus rapide et moins cher.",
+            "auto" to "Gratuit sur le PC quand il est connecté, sinon Claude Haiku (le Claude de base).",
+            "opus" to "Plus intelligent, mais environ 40× plus cher que Haiku.",
+            "haiku" to "Le Claude de base : rapide et très peu cher. Toujours Claude, sans passer par le PC.",
             "local" to "Gratuit, sur le PC (il doit être allumé).",
             "mistral" to "Gratuit, sur le PC (il doit être allumé).",
             "fable" to "Le plus puissant, mais 2× plus cher qu'Opus. Jamais choisi automatiquement.",

@@ -270,7 +270,7 @@ object AtlasSession {
                 Reply("Oups, une erreur inattendue : ${e.javaClass.simpleName}", error = true)
             }
             if (reply.error && reply.confirmId == null) reply = backup(t, attachments, reply)
-            else if (!reply.error && claudeModel().contains("haiku")) reply = reply.copy(actions = reply.actions + "Claude Haiku 5.5 (rapide)")
+            else if (!reply.error && claudeModel().contains("haiku")) reply = reply.copy(actions = reply.actions + "Claude Haiku 5.5")
             else if (!reply.error && claudeModel().contains("fable")) reply = reply.copy(actions = reply.actions + "Claude Fable 5.2")
             note?.let { n -> reply = reply.copy(actions = listOf(n) + reply.actions) }
             main.post { handleReply(reply) }
@@ -309,6 +309,12 @@ object AtlasSession {
     }
 
     /** Modèles proposés dans l'appli (identifiant enregistré -> nom affiché). */
+    fun claudeModelFor(choice: String) = when (choice) {
+        "opus" -> "claude-opus-5-5"
+        "fable" -> "claude-fable-5-2"
+        else -> "claude-haiku-5-5"
+    }
+
     val MODELS = linkedMapOf(
         "auto" to "Auto",
         "opus" to "Claude Opus 5.5",
@@ -320,12 +326,9 @@ object AtlasSession {
     fun modelName(id: String = prefs.aiModel) = MODELS[id] ?: "Auto"
 
     /** Modèle Claude utilisé sur le téléphone selon le choix fait dans l'appli. */
-    // Fable (le plus puissant, mais le plus cher) seulement quand on le choisit soi-même : jamais en Auto.
-    private fun claudeModel() = when (prefs.aiModel) {
-        "haiku" -> "claude-haiku-5-5"
-        "fable" -> "claude-fable-5-2"
-        else -> "claude-opus-5-5"
-    }
+    // Le Claude de base est Haiku (Auto, Haiku, et secours des modèles du PC).
+    // Opus et Fable (plus intelligents, plus chers) seulement quand on les choisit soi-même.
+    fun claudeModel() = claudeModelFor(prefs.aiModel)
 
     private fun engineName(e: String) = when (e) { "local" -> "qwen2.5"; "mistral" -> "Mistral"; else -> e }
 

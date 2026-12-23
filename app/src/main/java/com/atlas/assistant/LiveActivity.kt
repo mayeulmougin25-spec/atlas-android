@@ -97,7 +97,9 @@ class LiveActivity : Activity() {
         window.navigationBarColor = Color.BLACK
         prefs = Prefs(this)
         val spend = Spend(this)
+        // Même modèle que dans l'appli : Haiku de base, Opus ou Fable seulement si on les a choisis
         brain = AtlasBrain(apiKey = { prefs.apiKey }, tools = emptyList(), systemPrompt = ::systemPrompt,
+            model = { AtlasSession.claudeModelFor(prefs.aiModel) },
             onCost = { m, usd, first -> spend.add(m, usd, first) })
         tts = TextToSpeech(this) { if (it == TextToSpeech.SUCCESS) tts.language = Locale.FRANCE }
         tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {

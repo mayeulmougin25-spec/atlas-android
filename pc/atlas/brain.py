@@ -334,12 +334,12 @@ class Brain:
         return self.chain()[0]
 
     def claude_model(self) -> str:
-        """Haiku (rapide) pour les demandes simples, le grand modèle pour le reste."""
+        """Le Claude de base est Haiku. Opus (« Atlas · Opus ») et Fable seulement quand on les choisit."""
         if self.mode == "fable" and config.CLAUDE_TOP_MODEL:
             return config.CLAUDE_TOP_MODEL
-        if config.CLAUDE_FAST_MODEL and not self.complex and not self.is_code:
-            return config.CLAUDE_FAST_MODEL
-        return config.CLAUDE_MODEL
+        if self.mode == "claude" or not config.CLAUDE_FAST_MODEL:
+            return config.CLAUDE_MODEL
+        return config.CLAUDE_FAST_MODEL
 
     def chain(self) -> list[str]:
         """Ordre des cerveaux en mode auto.
