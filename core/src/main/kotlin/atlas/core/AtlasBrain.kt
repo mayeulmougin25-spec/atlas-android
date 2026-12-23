@@ -320,7 +320,9 @@ class AtlasBrain(
             .model(currentModel)
             .maxTokens(16000L)
             .system(systemPrompt())
-            .messages(history.toList())
+            // Claude Fable refuse les blocs de réflexion renvoyés si la conversation a changé
+            // (l'heure du message système change à chaque minute) : on les retire pour lui.
+            .messages(if (currentModel.contains("fable")) history.map(::withoutThinking) else history.toList())
             .outputConfig(BetaOutputConfig.builder().effort(effort).build())
             .cacheControl(BetaCacheControlEphemeral.builder().build())
             .addTool(BetaWebSearchTool20260318.builder().maxUses(3L).build())
@@ -329,6 +331,18 @@ class AtlasBrain(
         // (Haiku n'accepte pas cette option : seulement pour les grands modèles).
         if (!currentModel.contains("haiku")) b.addBeta(AnthropicBeta.SERVER_SIDE_FALLBACK_2026_07_01).fallbacksDefault()
         return b.build()
+    }
+
+    /** Le même message sans ses blocs de réflexion (texte et outils gardés). */
+    private fun withoutThinking(m: BetaMessageParam): BetaMessageParam {
+        val c = m.content().orElse(null) ?: return m
+        if (!c.isContentBlockParams()) return m
+        val all = c.asContentBlockParams()
+        val kept = all.filterNot { it.isThinking() || it.isRedactedThinking() }
+        if (kept.size == all.size) return m
+        if (kept.isEmpty()) return BetaMessageParam.ofAssistant("…")
+        return if (m.isUser()) BetaMessageParam.ofUserOfContentBlockParams(kept)
+               else BetaMessageParam.ofAssistantOfContentBlockParams(kept)
     }
 
     private fun AtlasTool.toBetaTool(): BetaTool = BetaTool.builder()

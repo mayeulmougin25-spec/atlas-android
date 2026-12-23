@@ -418,7 +418,7 @@ class MainActivity : Activity() {
 
     private fun updateModelChip() {
         val short = when (AtlasSession.prefs.aiModel) {
-            "opus" -> "Opus"; "haiku" -> "Haiku"; "local" -> "Qwen"; "mistral" -> "Mistral"; else -> "Auto"
+            "opus" -> "Opus"; "haiku" -> "Haiku"; "local" -> "Qwen"; "mistral" -> "Mistral"; "fable" -> "Fable"; else -> "Auto"
         }
         modelChip.text = "$short ▾"
     }
@@ -431,6 +431,7 @@ class MainActivity : Activity() {
             "haiku" to "Plus rapide et moins cher.",
             "local" to "Gratuit, sur le PC (il doit être allumé).",
             "mistral" to "Gratuit, sur le PC (il doit être allumé).",
+            "fable" to "Le plus puissant, mais 2× plus cher qu'Opus. Jamais choisi automatiquement.",
         )
         val labels = ids.map { id ->
             SpannableString(AtlasSession.MODELS[id] + "\n" + about[id]).apply {
@@ -445,7 +446,9 @@ class MainActivity : Activity() {
                 AtlasSession.prefs.aiModel = ids[which]
                 updateModelChip()
                 d.dismiss()
-                if (ids[which] == "local" || ids[which] == "mistral")
+                if (ids[which] == "fable")
+                    Toast.makeText(this, "Fable est cher : reviens sur Auto ou Haiku quand tu n'en as plus besoin.", Toast.LENGTH_LONG).show()
+                else if (ids[which] == "local" || ids[which] == "mistral")
                     Toast.makeText(this, "Les SMS, appels, alarmes et pièces jointes restent gérés par Claude.", Toast.LENGTH_LONG).show()
             }
             .setNegativeButton("Fermer", null)

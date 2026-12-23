@@ -425,6 +425,7 @@
           <option value="claude">Atlas · Claude</option>
           <option value="mistral">Atlas · Mistral</option>
           <option value="local">Atlas · Local</option>
+          <option value="fable">Atlas · Fable (le plus puissant, cher)</option>
         </select>
         <span class="badge" id="engine-badge">…</span>
       </span>
@@ -1663,6 +1664,7 @@ async function refreshStatus() {
   $("engine").value = s.mode;
   const names = { claude: s.claude_fast_model ? `Claude · ${s.claude_fast_model} / ${s.claude_model}` : `Claude · ${s.claude_model}`,
                   mistral: `Mistral · ${s.mistral_model}`, local: `Local · ${s.local_model}` };
+  if (s.mode === "fable") names.claude = `Claude · ${s.claude_top_model}`;
   $("engine-badge").textContent = names[s.engine] || s.engine;
   $("engine-badge").title = s.mode === "auto" ? "Ordre de secours : " + (s.chain || []).map(e => names[e]).join(" → ") : "";
 }

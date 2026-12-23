@@ -432,6 +432,7 @@ def status(u: dict = Depends(user)):
         "engine": b.choose_engine(),
         "claude_model": config.CLAUDE_MODEL,
         "claude_fast_model": config.CLAUDE_FAST_MODEL,
+        "claude_top_model": config.CLAUDE_TOP_MODEL,
         "local_model": config.OLLAMA_MODEL,
         "mistral_model": config.MISTRAL_MODEL if config.MISTRAL_API_KEY else config.MISTRAL_LOCAL_MODEL + " (sur ce PC)",
         "mistral_ready": bool(config.MISTRAL_API_KEY or config.MISTRAL_LOCAL_MODEL),
@@ -714,8 +715,8 @@ def dark_forget(u: dict = Depends(admin)):
 
 @app.post("/api/engine")
 def set_engine(body: EngineIn, u: dict = Depends(user)):
-    if body.engine not in ("auto", "rapide", "claude", "mistral", "local"):
-        raise HTTPException(400, "Choix possibles : auto, rapide, claude, mistral, local")
+    if body.engine not in ("auto", "rapide", "claude", "mistral", "local", "fable"):
+        raise HTTPException(400, "Choix possibles : auto, rapide, claude, mistral, local, fable")
     b = brain_for(u)
     with Brain.lock:
         b.forced_engine = None if body.engine == "auto" else body.engine

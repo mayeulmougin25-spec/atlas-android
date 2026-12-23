@@ -268,6 +268,7 @@ object AtlasSession {
             }
             if (reply.error && reply.confirmId == null) reply = backup(t, attachments, reply)
             else if (!reply.error && claudeModel().contains("haiku")) reply = reply.copy(actions = reply.actions + "Claude Haiku 5.5 (rapide)")
+            else if (!reply.error && claudeModel().contains("fable")) reply = reply.copy(actions = reply.actions + "Claude Fable 5.2")
             note?.let { n -> reply = reply.copy(actions = listOf(n) + reply.actions) }
             main.post { handleReply(reply) }
         }
@@ -311,11 +312,17 @@ object AtlasSession {
         "haiku" to "Claude Haiku 5.5",
         "local" to "Qwen 2.5 (PC)",
         "mistral" to "Mistral (PC)",
+        "fable" to "Claude Fable 5.2",
     )
     fun modelName(id: String = prefs.aiModel) = MODELS[id] ?: "Auto"
 
     /** Modèle Claude utilisé sur le téléphone selon le choix fait dans l'appli. */
-    private fun claudeModel() = if (prefs.aiModel == "haiku") "claude-haiku-5-5" else "claude-opus-5-5"
+    // Fable (le plus puissant, mais le plus cher) seulement quand on le choisit soi-même : jamais en Auto.
+    private fun claudeModel() = when (prefs.aiModel) {
+        "haiku" -> "claude-haiku-5-5"
+        "fable" -> "claude-fable-5-2"
+        else -> "claude-opus-5-5"
+    }
 
     private fun engineName(e: String) = when (e) { "local" -> "qwen2.5"; "mistral" -> "Mistral"; else -> e }
 

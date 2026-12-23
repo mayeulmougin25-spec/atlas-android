@@ -45,6 +45,9 @@ CLAUDE_EFFORT_TEXT = os.getenv("ATLAS_CLAUDE_EFFORT_TEXT", "medium")
 # Le grand modèle (ATLAS_CLAUDE_MODEL) reste utilisé pour le code, les documents, les fichiers…
 # Laisse vide pour toujours utiliser le grand modèle.
 CLAUDE_FAST_MODEL = os.getenv("ATLAS_CLAUDE_FAST_MODEL", "claude-haiku-5-5").strip()
+# Le plus puissant (et le plus cher) : utilisé seulement quand on le choisit soi-même
+# (« Atlas · Fable »), jamais en Auto ni en secours.
+CLAUDE_TOP_MODEL = os.getenv("ATLAS_CLAUDE_TOP_MODEL", "claude-fable-5-2").strip()
 CLAUDE_FAST_EFFORT = os.getenv("ATLAS_CLAUDE_FAST_EFFORT", "low")
 
 OLLAMA_MODEL = os.getenv("ATLAS_OLLAMA_MODEL", "qwen2.5:7b")

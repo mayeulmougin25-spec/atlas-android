@@ -83,6 +83,22 @@ ENGINE_NAMES = {"claude": "Claude", "mistral": "Mistral", "local": "Le modèle l
 FROM_ENGINE = {"claude": "de Claude", "mistral": "de Mistral", "local": "du modèle local"}
 
 
+def _bloc_type(b) -> str | None:
+    return b.get("type") if isinstance(b, dict) else getattr(b, "type", None)
+
+
+def _sans_reflexion(messages: list[dict]) -> list[dict]:
+    """L'historique sans les blocs de réflexion (le texte et les outils restent)."""
+    out = []
+    for m in messages:
+        c = m.get("content")
+        if isinstance(c, list) and any(_bloc_type(b) in ("thinking", "redacted_thinking") for b in c):
+            kept = [b for b in c if _bloc_type(b) not in ("thinking", "redacted_thinking")]
+            m = {**m, "content": kept or "…"}
+        out.append(m)
+    return out
+
+
 def _claude_problem(e: Exception) -> str:
     """Explique en français pourquoi Claude n'a pas répondu."""
     text = str(e)
@@ -304,18 +320,22 @@ class Brain:
     @property
     def mode(self) -> str:
         mode = self.forced_engine or config.MODE
-        if mode in ("claude", "rapide") and not (self.allow_paid and config.has_claude_credentials()):
+        if mode in ("claude", "rapide", "fable") and not (self.allow_paid and config.has_claude_credentials()):
             mode = "auto"
         return mode
 
     def choose_engine(self) -> str:
         mode = self.mode
+        if mode == "fable":          # Claude Fable : choisi à la main, jamais en Auto
+            return "claude"
         if mode in ("claude", "mistral", "local"):
             return mode
         return self.chain()[0]
 
     def claude_model(self) -> str:
         """Haiku (rapide) pour les demandes simples, le grand modèle pour le reste."""
+        if self.mode == "fable" and config.CLAUDE_TOP_MODEL:
+            return config.CLAUDE_TOP_MODEL
         if config.CLAUDE_FAST_MODEL and not self.complex and not self.is_code:
             return config.CLAUDE_FAST_MODEL
         return config.CLAUDE_MODEL
@@ -573,7 +593,7 @@ class Brain:
         client = anthropic.Anthropic()
         tools = claude_tools(self.role, self.is_code) + [CLAUDE_WEB_SEARCH]
         model = self.claude_model()
-        fast = model != config.CLAUDE_MODEL
+        fast = model == config.CLAUDE_FAST_MODEL
         self.used_model = model
         if fast:   # Haiku : réponses rapides, pas besoin de beaucoup réfléchir
             effort = config.CLAUDE_FAST_EFFORT
@@ -589,7 +609,9 @@ class Brain:
                 max_tokens=16000,
                 system=self.system_prompt(),
                 tools=tools,
-                messages=self.native,
+                # Claude Fable refuse les blocs de réflexion renvoyés si le message système a changé
+                # (l'heure, la mémoire…) : on les retire pour lui.
+                messages=_sans_reflexion(self.native) if "fable" in model else self.native,
                 output_config={"effort": effort},
                 cache_control={"type": "ephemeral"},
                 **extra,
