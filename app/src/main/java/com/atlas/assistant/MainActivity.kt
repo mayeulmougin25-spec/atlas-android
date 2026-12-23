@@ -342,6 +342,9 @@ class MainActivity : Activity() {
         drawer.addView(drawerItem(R.drawable.ic_battery, "Économie de batterie · $eco") {
             openDrawer(false); chooseBatteryMode()
         })
+        drawer.addView(drawerItem(R.drawable.ic_chart, "Dépenses API · ${Spend.usd(AtlasSession.spend.get().usd)}") {
+            openDrawer(false); showSpend()
+        })
         val name = AtlasSession.prefs.userName.ifBlank { "Mon profil" }
         drawer.addView(drawerItem(R.drawable.ic_settings, "$name · Réglages") {
             openDrawer(false); startActivity(Intent(this, SettingsActivity::class.java))
@@ -376,6 +379,42 @@ class MainActivity : Activity() {
             t >= today - 30 * day -> "Ce mois-ci"
             else -> "Plus ancien"
         }
+    }
+
+    /** Dépenses de l'API Claude : le téléphone seul, puis le total commun avec le PC s'il répond. */
+    private fun showSpend() {
+        val tel = AtlasSession.spend.get()
+        val prev = AtlasSession.spend.previous()
+        fun lines(by: Map<String, Double>) = by.entries.sortedByDescending { it.value }
+            .joinToString("\n") { "  • ${it.key} : ${Spend.usd(it.value)}" }.ifEmpty { "  Aucune réponse de Claude." }
+        val base = "Sur ce téléphone ce mois-ci : ${Spend.usd(tel.usd)} (${tel.messages} messages)\n" +
+            lines(tel.byModel) + "\n\nMois précédent : ${Spend.usd(prev.usd)}"
+        val note = "\n\nEstimation d'après les jetons de chaque réponse et le prix public des modèles. " +
+            "Le montant exact est sur console.anthropic.com. Qwen et Mistral (PC) sont gratuits."
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("Dépenses API Claude")
+            .setMessage(base + "\n\nTotal avec le PC : chargement…" + note)
+            .setPositiveButton("Fermer", null)
+            .show()
+        Thread {
+            val total = runCatching {
+                val p = AtlasSession.prefs
+                val session = AtlasSession.phoneTools.pcSessionOrNull() ?: return@runCatching null
+                AtlasSession.syncNow()
+                val c = java.net.URL(p.pcUrl + "/api/depenses").openConnection() as java.net.HttpURLConnection
+                c.connectTimeout = 2500; c.readTimeout = 8000
+                c.setRequestProperty("X-Atlas-Session", session)
+                if (c.responseCode != 200) return@runCatching null
+                val m = org.json.JSONObject(c.inputStream.bufferedReader().readText()).getJSONObject("ce_mois")
+                val pc = m.getJSONObject("pc")
+                "Sur le PC : ${Spend.usd(pc.optDouble("usd"))} (${pc.optInt("messages")} messages)\n" +
+                    "Total PC + téléphone : ${Spend.usd(pc.optDouble("usd") + tel.usd)}"
+            }.getOrNull()
+            runOnUiThread {
+                if (dialog.isShowing) dialog.setMessage(base + "\n\n" +
+                    (total ?: "Total avec le PC : PC injoignable pour le moment.") + note)
+            }
+        }.start()
     }
 
     private fun chooseBatteryMode() {

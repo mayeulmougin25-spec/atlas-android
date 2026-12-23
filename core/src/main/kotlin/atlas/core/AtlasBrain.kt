@@ -71,6 +71,8 @@ class AtlasBrain(
     private val model: () -> String = { "claude-opus-5-5" },
     private val effort: BetaOutputConfig.Effort = BetaOutputConfig.Effort.LOW,
     callerOverride: ClaudeCaller? = null,
+    /** Appelé après chaque réponse de Claude : (modèle, coût estimé en dollars, nouveau message ?). */
+    private val onCost: (String, Double, Boolean) -> Unit = { _, _, _ -> },
 ) {
     private val history = mutableListOf<BetaMessageParam>()
     /** La même conversation en texte seul : sert à la reconstruire si l'historique complet est refusé. */
@@ -212,6 +214,10 @@ class AtlasBrain(
         try {
             repeat(MAX_ROUNDS) {
                 val response = caller.call(buildParams())
+                runCatching {
+                    val m = response.model().asString()
+                    onCost(m, Pricing.cost(m, response.usage()), it == 0)
+                }
                 val stop = response.stopReason().orElse(null)
 
                 if (stop == BetaStopReason.REFUSAL) {

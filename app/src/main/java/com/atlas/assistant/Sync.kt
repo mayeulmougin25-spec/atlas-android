@@ -11,7 +11,8 @@ import java.net.URL
  * et récupère ce qui a changé sur le PC. Pour une même conversation, la version
  * la plus récente gagne.
  */
-class Sync(private val prefs: Prefs, private val history: History, private val tools: PhoneTools) {
+class Sync(private val prefs: Prefs, private val history: History, private val tools: PhoneTools,
+           private val spend: Spend) {
 
     data class Result(val changed: Set<String>, val deleted: Set<String>, val memoryChanged: Boolean) {
         val any get() = changed.isNotEmpty() || deleted.isNotEmpty() || memoryChanged
@@ -32,6 +33,14 @@ class Sync(private val prefs: Prefs, private val history: History, private val t
         prefs.deletedIds = pendingDeletes
 
         val state = request("GET", "/api/sync/state", session) ?: return null
+
+        // Dépenses de l'API Claude faites par le téléphone ce mois-ci -> le PC (compteur commun)
+        runCatching {
+            val m = spend.get()
+            request("POST", "/api/depenses/telephone", session, JSONObject()
+                .put("mois", m.key).put("usd", m.usd).put("messages", m.messages)
+                .put("par_modele", JSONObject(m.byModel)))
+        }
         val local = history.list().associateBy { it.id }
 
         // 2) Suppressions faites sur le PC -> le téléphone

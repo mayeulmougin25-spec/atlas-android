@@ -845,6 +845,28 @@ def open_conversation(conv_id: str, u: dict = Depends(user)):
     return conv
 
 
+# --- Dépenses de l'API Claude (estimation) ---------------------------------------
+from . import depenses  # noqa: E402
+
+
+@app.get("/api/depenses")
+def get_depenses(u: dict = Depends(admin)):
+    return depenses.resume()
+
+
+class DepensesTelIn(BaseModel):
+    mois: str
+    usd: float = 0.0
+    messages: int = 0
+    par_modele: dict[str, float] = {}
+
+
+@app.post("/api/depenses/telephone")
+def post_depenses(body: DepensesTelIn, u: dict = Depends(admin)):
+    depenses.telephone(body.mois, body.usd, body.messages, body.par_modele)
+    return {"ok": True}
+
+
 class RenameIn(BaseModel):
     title: str
 

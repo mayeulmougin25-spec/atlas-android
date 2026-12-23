@@ -96,7 +96,9 @@ class LiveActivity : Activity() {
         window.statusBarColor = Color.BLACK
         window.navigationBarColor = Color.BLACK
         prefs = Prefs(this)
-        brain = AtlasBrain(apiKey = { prefs.apiKey }, tools = emptyList(), systemPrompt = ::systemPrompt)
+        val spend = Spend(this)
+        brain = AtlasBrain(apiKey = { prefs.apiKey }, tools = emptyList(), systemPrompt = ::systemPrompt,
+            onCost = { m, usd, first -> spend.add(m, usd, first) })
         tts = TextToSpeech(this) { if (it == TextToSpeech.SUCCESS) tts.language = Locale.FRANCE }
         tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(id: String?) {}

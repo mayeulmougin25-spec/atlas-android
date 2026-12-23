@@ -22,6 +22,7 @@ import httpx
 import ollama
 
 from . import accounts, attachments, config, creations, google_tools, history, profile, projects  # noqa: F401
+from . import depenses
 # (creations et google_tools enregistrent leurs outils en étant importés)
 from .tools import (CURRENT, TOOLS, ToolOutput, claude_tools, describe_call, load_memory,
                     ollama_tools, run_tool, take_produced)
@@ -602,6 +603,7 @@ class Brain:
         # Le repli automatique côté serveur n'existe pas pour Haiku (l'API refuserait la requête)
         extra = {} if fast else {"betas": [FALLBACK_BETA], "fallbacks": "default"}
 
+        premier = True
         for _ in range(MAX_CODE_ROUNDS if self.is_code else MAX_TOOL_ROUNDS):
             # En flux : le texte s'affiche (et se dit) pendant que Claude l'écrit
             with client.beta.messages.stream(
@@ -619,6 +621,8 @@ class Brain:
                 for chunk in stream.text_stream:
                     self._emit("delta", chunk)
                 response = stream.get_final_message()
+            depenses.ajouter(getattr(response, "model", None) or model, getattr(response, "usage", None), premier)
+            premier = False
 
             if response.stop_reason == "refusal":
                 self.native_engine = None

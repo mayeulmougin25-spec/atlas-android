@@ -45,6 +45,7 @@ enum class State(val label: String) {
 object AtlasSession {
     lateinit var app: Context
     lateinit var prefs: Prefs
+    lateinit var spend: Spend
     private lateinit var brain: AtlasBrain
     private lateinit var tts: TextToSpeech
     lateinit var history: History
@@ -93,6 +94,7 @@ object AtlasSession {
     fun init(context: Context) {
         app = context.applicationContext
         prefs = Prefs(app)
+        spend = Spend(app)
         history = History(app)
         phoneTools = PhoneTools(app, prefs).apply { imageSink = { turnImages += it } }
         brain = AtlasBrain(
@@ -100,12 +102,13 @@ object AtlasSession {
             tools = phoneTools.all(),
             systemPrompt = ::systemPrompt,
             model = { claudeModel() },
+            onCost = { m, usd, first -> spend.add(m, usd, first) },
         )
         // On reprend la dernière conversation si elle date de moins de 6 heures
         val last = runCatching { history.list().firstOrNull() }.getOrNull()
         if (last != null && System.currentTimeMillis() - last.updated < 6 * 3600_000L) open(last.id)
         else currentId = history.newId()
-        sync = Sync(prefs, history, phoneTools)
+        sync = Sync(prefs, history, phoneTools, spend)
         syncNow()
         CrashLog.take(app)?.let { report ->
             crashReport = report

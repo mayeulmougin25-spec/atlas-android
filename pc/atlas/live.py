@@ -101,6 +101,8 @@ class LiveSession:
                 return {"text": _explain(e), "error": True}
             except anthropic.APIConnectionError:
                 return {"text": "Je n'arrive pas à joindre Claude : vérifie la connexion internet.", "error": True}
+            from . import depenses
+            depenses.ajouter(getattr(response, "model", None) or config.CLAUDE_MODEL, response.usage)
             reply = "".join(b.text for b in response.content if b.type == "text").strip()
             if spontaneous:
                 if not reply or reply.strip(" .").upper() == SILENCE:
