@@ -109,6 +109,7 @@ object AtlasSession {
         if (last != null && System.currentTimeMillis() - last.updated < 6 * 3600_000L) open(last.id)
         else currentId = history.newId()
         sync = Sync(prefs, history, phoneTools, spend)
+        runCatching { GarminBridge.start(app) }
         syncNow()
         CrashLog.take(app)?.let { report ->
             crashReport = report
@@ -477,7 +478,11 @@ object AtlasSession {
     //  Réponses
     // ===================================================================== //
 
+    /** Réponse attendue par la montre Garmin (question posée depuis la montre). */
+    var watchReply: ((Reply) -> Unit)? = null
+
     private fun handleReply(r: Reply) {
+        watchReply?.let { cb -> watchReply = null; runCatching { cb(r) } }
         val images = turnImages.toList().also { turnImages.clear() }
         entries += Entry(fromUser = false, text = r.text, actions = r.actions, confirmId = r.confirmId,
             error = r.error, images = images)

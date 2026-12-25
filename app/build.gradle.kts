@@ -56,6 +56,8 @@ android {
 
 dependencies {
     implementation(project(":core"))
+    // Montre Garmin : échange de messages avec l'appli Atlas de la montre (via Garmin Connect)
+    implementation("com.garmin.connectiq:ciq-companion-app-sdk:2.4.0@aar")
     // Mot d'activation « Atlas », reconnu sur le téléphone sans internet
     implementation("com.alphacephei:vosk-android:0.3.47")
     implementation("net.java.dev.jna:jna:5.13.0@aar")
