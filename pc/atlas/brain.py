@@ -22,7 +22,7 @@ import httpx
 import ollama
 
 from . import accounts, attachments, config, creations, google_tools, history, profile, projects  # noqa: F401
-from . import depenses
+from . import depenses, entrainement
 # (creations et google_tools enregistrent leurs outils en étant importés)
 from .tools import (CURRENT, TOOLS, ToolOutput, claude_tools, describe_call, load_memory,
                     ollama_tools, run_tool, take_produced)
@@ -230,7 +230,7 @@ def warm_up_local():
     def run():
         try:
             ollama.Client(host=config.OLLAMA_HOST).chat(
-                model=config.OLLAMA_MODEL,
+                model=entrainement.modele_local(),
                 messages=[{"role": "system", "content": build_system_prompt()},
                           {"role": "user", "content": "Bonjour"}],
                 tools=ollama_tools("admin", False),
@@ -348,11 +348,14 @@ class Brain:
         free = ["local"]
         if config.MISTRAL_API_KEY or config.MISTRAL_LOCAL_MODEL:
             free.append("mistral")
+        # Pendant un entraînement, la carte graphique est prise : pas de modèle local (sauf Mistral en ligne)
+        if entrainement.en_cours():
+            free = ["mistral"] if config.MISTRAL_API_KEY else []
         paid = ["claude"] if config.has_claude_credentials() and self.allow_paid else []
         # Mode « Rapide » ou Atlas Code : Claude d'abord (Haiku pour les demandes simples)
         if self.mode == "rapide" or not config.PRIORITY_FREE or self.is_code:
-            return paid + free[::-1]
-        return paid + free[::-1] if self.complex else free + paid
+            return (paid + free[::-1]) or ["local"]
+        return (paid + free[::-1] if self.complex else free + paid) or ["local"]
 
     # ------------------------------------------------------------------ #
     #  Points d'entrée utilisés par le serveur
@@ -424,7 +427,7 @@ class Brain:
             return _claude_problem(e)
         if engine == "mistral" and config.MISTRAL_API_KEY:
             return _mistral_problem(e)
-        model = config.MISTRAL_LOCAL_MODEL if engine == "mistral" else config.OLLAMA_MODEL
+        model = config.MISTRAL_LOCAL_MODEL if engine == "mistral" else entrainement.modele_local()
         if isinstance(e, ollama.ResponseError):
             return (f"Erreur du modèle {model} : {e.error}. "
                     f"As-tu bien fait « ollama pull {model} » ?")
@@ -701,7 +704,7 @@ class Brain:
     # ------------------------------------------------------------------ #
     def _ollama_loop(self, actions: list[str], continuing: bool, engine: str = "local", model: str = "") -> dict:
         """Modèle sur ce PC via Ollama : qwen2.5 (« local ») ou Mistral (« mistral »)."""
-        model = model or self.local_model or config.OLLAMA_MODEL
+        model = model or self.local_model or entrainement.modele_local()
         if not continuing:
             self._prepare(engine)
         client = ollama.Client(host=config.OLLAMA_HOST)

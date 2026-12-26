@@ -1,4 +1,5 @@
-"""Entraînement des modèles de Dark Atlas sur tes propres exemples.
+"""Entraînement des modèles locaux (gratuits) sur tes propres exemples : ceux de Dark Atlas,
+et le modèle gratuit d'Atlas (Qwen 2.5). Chaque « espace » (dark / atlas) a ses propres exemples.
 
 - Exemples : sous une réponse de Dark Atlas, « 👍 Garder » enregistre la question et la réponse
   (corrigée si tu veux) dans data/entrainement/exemples.jsonl. C'est la seule chose que Dark Atlas
@@ -23,7 +24,9 @@ from pathlib import Path
 from .config import DATA_DIR, OLLAMA_HOST
 
 DOSSIER = DATA_DIR / "entrainement"
-EXEMPLES = DOSSIER / "exemples.jsonl"
+EXEMPLES = DOSSIER / "exemples.jsonl"          # exemples de Dark Atlas
+EXEMPLES_ATLAS = DOSSIER / "exemples_atlas.jsonl"   # exemples d'Atlas (mode normal)
+ACTIF = DOSSIER / "actif.json"        # modèle entraîné utilisé par Atlas à la place de qwen2.5
 ENV = DOSSIER / "env"                 # Python à part pour PyTorch & co (~5 Go, une seule fois)
 HF = DOSSIER / "hf"                   # modèles de base téléchargés depuis Hugging Face
 TRAVAIL = DOSSIER / "travail"
@@ -37,11 +40,51 @@ VRAM_MIN_GO = 8
 DUREES = [15, 30, 60, 120, 240]       # minutes proposées
 
 # Modèle Ollama -> même modèle en version complète sur Hugging Face (pour l'entraînement)
-BASES = {
+BASES_DARK = {
     "dolphin3": {"hf": "dphn/Dolphin3.0-Llama3.1-8B", "court": "dolphin3", "nom": "Dolphin 3"},
     "huihui_ai/qwen2.5-abliterate:7b": {"hf": "huihui-ai/Qwen2.5-7B-Instruct-abliterated",
                                          "court": "qwen", "nom": "Qwen 2.5 abliterated"},
 }
+BASES_ATLAS = {
+    "qwen2.5:7b": {"hf": "Qwen/Qwen2.5-7B-Instruct", "court": "qwen-atlas", "nom": "Qwen 2.5 (Atlas)"},
+}
+BASES = {**BASES_DARK, **BASES_ATLAS}
+
+CONSIGNE_ATLAS = ("Tu es Atlas, l'assistant personnel IA de ton créateur. Tu réponds toujours en français, "
+                  "de façon naturelle, claire et utile.")
+
+
+def espace_de(base: str) -> str:
+    return "atlas" if base in BASES_ATLAS else "dark"
+
+
+def _fichier(espace: str) -> Path:
+    return EXEMPLES_ATLAS if espace == "atlas" else EXEMPLES
+
+
+def _consigne(espace: str) -> str:
+    if espace == "atlas":
+        return CONSIGNE_ATLAS
+    from .dark import CONSIGNE
+    return CONSIGNE
+
+
+def modele_local() -> str:
+    """Modèle gratuit utilisé par Atlas : le modèle entraîné s'il est activé, sinon celui du .env."""
+    from .config import OLLAMA_MODEL
+    try:
+        m = json.loads(ACTIF.read_text(encoding="utf-8")).get("atlas") or ""
+    except (OSError, ValueError):
+        m = ""
+    return m if m and m in perso() else OLLAMA_MODEL
+
+
+def activer(modele: str | None):
+    """Utilise (ou n'utilise plus, avec None) un modèle entraîné comme modèle gratuit d'Atlas."""
+    if modele and perso().get(modele, {}).get("espace") != "atlas":
+        raise ValueError("Ce modèle n'a pas été entraîné pour Atlas.")
+    DOSSIER.mkdir(parents=True, exist_ok=True)
+    ACTIF.write_text(json.dumps({"atlas": modele or ""}), encoding="utf-8")
 
 etat = {"phase": "repos", "message": "", "pourcent": 0, "base": "", "debut": 0, "fin_prevue": 0,
         "etape": 0, "total": 0, "perte": None}
@@ -53,11 +96,12 @@ _stop = DOSSIER / "stop"
 # --------------------------------------------------------------------------- #
 #  Exemples
 # --------------------------------------------------------------------------- #
-def exemples() -> list[dict]:
-    if not EXEMPLES.exists():
+def exemples(espace: str = "dark") -> list[dict]:
+    f = _fichier(espace)
+    if not f.exists():
         return []
     out = []
-    for ligne in EXEMPLES.read_text(encoding="utf-8").splitlines():
+    for ligne in f.read_text(encoding="utf-8").splitlines():
         try:
             out.append(json.loads(ligne))
         except ValueError:
@@ -65,14 +109,15 @@ def exemples() -> list[dict]:
     return out
 
 
-def _ecrire(liste: list[dict]):
+def _ecrire(liste: list[dict], espace: str = "dark"):
     DOSSIER.mkdir(parents=True, exist_ok=True)
-    tmp = EXEMPLES.with_suffix(".tmp")
+    f = _fichier(espace)
+    tmp = f.with_suffix(".tmp")
     tmp.write_text("".join(json.dumps(e, ensure_ascii=False) + "\n" for e in liste), encoding="utf-8")
-    os.replace(tmp, EXEMPLES)
+    os.replace(tmp, f)
 
 
-def garder(question: str, reponse: str, modele: str = "") -> dict:
+def garder(question: str, reponse: str, modele: str = "", espace: str = "dark") -> dict:
     question, reponse = question.strip(), reponse.strip()
     if not question or not reponse:
         raise ValueError("Il faut une question et une réponse.")
@@ -80,14 +125,14 @@ def garder(question: str, reponse: str, modele: str = "") -> dict:
           "messages": [{"role": "user", "content": question[:8000]},
                        {"role": "assistant", "content": reponse[:8000]}]}
     with _lock:
-        _ecrire(exemples() + [ex])
+        _ecrire(exemples(espace) + [ex], espace)
     return ex
 
 
-def supprimer(ex_id: str | None):
+def supprimer(ex_id: str | None, espace: str = "dark"):
     """Supprime un exemple, ou tous (ex_id=None)."""
     with _lock:
-        _ecrire([] if ex_id is None else [e for e in exemples() if e["id"] != ex_id])
+        _ecrire([] if ex_id is None else [e for e in exemples(espace) if e["id"] != ex_id], espace)
 
 
 # --------------------------------------------------------------------------- #
@@ -125,26 +170,33 @@ def perso() -> dict:
 def _enregistrer_perso(nom_ollama: str, base: str, nb: int, origine: str):
     d = perso()
     d[nom_ollama] = {"nom": f"{BASES[base]['nom']} · perso", "base": base, "date": time.time(),
-                     "exemples": nb, "origine": origine}
+                     "exemples": nb, "origine": origine, "espace": espace_de(base)}
     DOSSIER.mkdir(parents=True, exist_ok=True)
     PERSO.write_text(json.dumps(d, ensure_ascii=False, indent=1), encoding="utf-8")
 
 
 def nom_perso(base: str) -> str:
-    return f"dark-perso-{BASES[base]['court']}"
+    return f"{espace_de(base)}-perso-{BASES[base]['court']}"
+
+
+def perso_de(espace: str) -> dict:
+    return {k: v for k, v in perso().items() if v.get("espace", "dark") == espace}
 
 
 def en_cours() -> bool:
     return etat["phase"] not in ("repos", "fini", "erreur")
 
 
-def statut() -> dict:
+def statut(espace: str = "dark") -> dict:
     g = gpu()
-    return {**etat, "en_cours": en_cours(), "gpu": g,
+    bases = BASES_ATLAS if espace == "atlas" else BASES_DARK
+    return {**etat, "en_cours": en_cours(), "gpu": g, "espace": espace,
+            "espace_en_cours": espace_de(etat["base"]) if etat.get("base") else "",
             "local_possible": bool(g and g["vram_go"] >= VRAM_MIN_GO),
-            "vram_min": VRAM_MIN_GO, "nb_exemples": len(exemples()), "min_exemples": MIN_EXEMPLES,
-            "durees": DUREES, "bases": [{"id": k, "nom": v["nom"]} for k, v in BASES.items()],
-            "perso": perso(), "dossier_import": str(IMPORTER),
+            "vram_min": VRAM_MIN_GO, "nb_exemples": len(exemples(espace)), "min_exemples": MIN_EXEMPLES,
+            "durees": DUREES, "bases": [{"id": k, "nom": v["nom"]} for k, v in bases.items()],
+            "perso": perso_de(espace), "dossier_import": str(IMPORTER),
+            "modele_actif": modele_local() if espace == "atlas" else "",
             "a_importer": sorted(p.name for p in IMPORTER.glob("*.gguf")) if IMPORTER.exists() else [],
             "env_installe": _python_env().exists()}
 
@@ -212,14 +264,14 @@ def _liberer_ollama():
 
 
 def demarrer(base: str, minutes: float) -> dict:
-    from .dark import CONSIGNE
     if base not in BASES:
         raise ValueError("Modèle de base inconnu.")
     g = gpu()
     if not g or g["vram_go"] < VRAM_MIN_GO:
         raise ValueError(f"Il faut une carte NVIDIA avec au moins {VRAM_MIN_GO} Go pour entraîner sur ce PC. "
                          "Utilise Google Colab à la place.")
-    exs = exemples()
+    espace = espace_de(base)
+    exs = exemples(espace)
     if len(exs) < MIN_EXEMPLES:
         raise ValueError(f"Il faut au moins {MIN_EXEMPLES} exemples gardés (tu en as {len(exs)}).")
     with _lock:
@@ -228,7 +280,7 @@ def demarrer(base: str, minutes: float) -> dict:
         _stop.unlink(missing_ok=True)
         _maj(phase="installation", message="Préparation…", pourcent=0, base=base, debut=time.time(),
              fin_prevue=0, etape=0, total=0, perte=None)
-    threading.Thread(target=_entrainer, args=(base, float(minutes), exs, CONSIGNE),
+    threading.Thread(target=_entrainer, args=(base, float(minutes), exs, _consigne(espace)),
                      daemon=True, name="atlas-entrainement").start()
     return statut()
 
@@ -288,7 +340,7 @@ def _entrainer(base: str, minutes: float, exs: list[dict], consigne: str):
         _enregistrer_perso(nom, base, len(exs), "pc")
         shutil.rmtree(sortie / "fusion", ignore_errors=True)       # ~16 Go libérés
         shutil.rmtree(sortie / "travail", ignore_errors=True)
-        _maj(phase="fini", message=f"Terminé ! Choisis « {BASES[base]['nom']} · perso » dans Dark Atlas.")
+        _maj(phase="fini", message=_fin(base, nom))
     except Exception as e:
         _maj(phase="erreur", message=f"Entraînement impossible : {str(e)[:600]}")
     finally:
@@ -365,17 +417,25 @@ def importer() -> dict:
     if en_cours():
         raise ValueError("Un entraînement est en cours.")
     f = fichiers[-1]
-    base = next((b for b, v in BASES.items() if v["court"] in f.name), "dolphin3")
+    # le nom le plus précis gagne (« qwen-atlas » avant « qwen »)
+    trouves = [b for b, v in BASES.items() if v["court"] in f.name]
+    base = max(trouves, key=lambda b: len(BASES[b]["court"])) if trouves else "dolphin3"
     _maj(phase="import", message=f"Ajout de {f.name} dans Ollama…", base=base)
     try:
         nom = nom_perso(base)
         _creer_ollama(nom, base, f, quantifier=False)
-        _enregistrer_perso(nom, base, len(exemples()), "colab")
-        _maj(phase="fini", message=f"Importé ! Choisis « {BASES[base]['nom']} · perso » dans Dark Atlas. "
-                                   f"Tu peux supprimer {f.name} du dossier d'import.")
+        _enregistrer_perso(nom, base, len(exemples(espace_de(base))), "colab")
+        _maj(phase="fini", message=_fin(base, nom) + f" Tu peux supprimer {f.name} du dossier d'import.")
     except Exception as e:
         _maj(phase="erreur", message=str(e)[:600])
     return statut()
+
+
+def _fin(base: str, nom: str) -> str:
+    if espace_de(base) == "atlas":
+        activer(nom)      # le nouveau modèle remplace tout de suite qwen2.5 dans Atlas
+        return f"Terminé ! Atlas utilise maintenant « {BASES[base]['nom']} · perso » pour ses réponses gratuites."
+    return f"Terminé ! Choisis « {BASES[base]['nom']} · perso » dans Dark Atlas."
 
 
 def ouvrir_dossier_import():
@@ -388,15 +448,15 @@ def ouvrir_dossier_import():
 #  Google Colab (sans carte NVIDIA)
 # --------------------------------------------------------------------------- #
 def notebook_colab(base: str, minutes: float) -> bytes:
-    from .dark import CONSIGNE
     if base not in BASES:
         raise ValueError("Modèle de base inconnu.")
-    exs = exemples()
+    CONSIGNE = _consigne(espace_de(base))
+    exs = exemples(espace_de(base))
     if len(exs) < MIN_EXEMPLES:
         raise ValueError(f"Il faut au moins {MIN_EXEMPLES} exemples gardés (tu en as {len(exs)}).")
     b = BASES[base]
     donnees = "".join(json.dumps({"messages": e["messages"]}, ensure_ascii=False) + "\n" for e in exs)
-    sortie = f"dark-perso-{b['court']}.gguf"
+    sortie = f"{nom_perso(base)}.gguf"
 
     def md(t):
         return {"cell_type": "markdown", "metadata": {}, "source": t}
@@ -405,13 +465,13 @@ def notebook_colab(base: str, minutes: float) -> bytes:
         return {"cell_type": "code", "metadata": {}, "execution_count": None, "outputs": [], "source": t}
 
     cellules = [
-        md(f"# Dark Atlas · entraînement de **{b['nom']}**\n\n"
+        md(f"# {'Atlas' if espace_de(base) == 'atlas' else 'Dark Atlas'} · entraînement de **{b['nom']}**\n\n"
            f"{len(exs)} exemples, environ {int(minutes)} minutes d'entraînement.\n\n"
            "1. Menu **Exécution > Modifier le type d'exécution** : choisis **GPU T4**.\n"
            "2. Menu **Exécution > Tout exécuter**.\n"
            "3. Autorise l'accès à Google Drive quand c'est demandé : le modèle y sera enregistré "
            f"dans **Mon Drive/Atlas/{sortie}** (~5 Go).\n"
-           "4. Télécharge ce fichier, mets-le dans le dossier d'import affiché par Dark Atlas, "
+           "4. Télécharge ce fichier, mets-le dans le dossier d'import affiché par Atlas, "
            "puis clique sur **Importer**.\n\n"
            "Compte environ 1 h 30 au total (installation, entraînement, conversion)."),
         code("!pip install -q -U transformers peft accelerate bitsandbytes safetensors sentencepiece"),

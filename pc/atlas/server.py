@@ -19,7 +19,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import accounts, attachments, config, history, updater
+from . import accounts, attachments, config, entrainement, history, updater
 from .brain import Brain, warm_up_local
 from .tools import GUEST_SUBDIR, events_since
 
@@ -436,7 +436,7 @@ def status(u: dict = Depends(user)):
         "claude_model": config.CLAUDE_MODEL,
         "claude_fast_model": config.CLAUDE_FAST_MODEL,
         "claude_top_model": config.CLAUDE_TOP_MODEL,
-        "local_model": config.OLLAMA_MODEL,
+        "local_model": entrainement.modele_local(),
         "mistral_model": config.MISTRAL_MODEL if config.MISTRAL_API_KEY else config.MISTRAL_LOCAL_MODEL + " (sur ce PC)",
         "mistral_ready": bool(config.MISTRAL_API_KEY or config.MISTRAL_LOCAL_MODEL),
         "chain": b.chain(),
@@ -633,14 +633,32 @@ def dark_confirm(body: ConfirmIn, u: dict = Depends(admin)):
     return dark.confirmer(u["user"], body.id, body.approved)
 
 
-# Entraînement des modèles de Dark Atlas sur tes exemples
-from . import entrainement  # noqa: E402
+# Entraînement des modèles gratuits (Dark Atlas, et Atlas avec ?espace=atlas) sur tes exemples
 
 
 class DarkKeepIn(BaseModel):
     question: str
     answer: str
     model: str = ""
+    engine: str = ""
+
+
+def _espace(espace: str) -> str:
+    return "atlas" if espace == "atlas" else "dark"
+
+
+class UseModelIn(BaseModel):
+    model: str = ""
+
+
+@app.post("/api/train/use")
+def train_use(body: UseModelIn, u: dict = Depends(admin)):
+    """Atlas utilise le modèle entraîné (ou revient au modèle d'origine avec model vide)."""
+    try:
+        entrainement.activer(body.model or None)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    return entrainement.statut("atlas")
 
 
 class DarkTrainIn(BaseModel):
@@ -649,27 +667,30 @@ class DarkTrainIn(BaseModel):
 
 
 @app.get("/api/dark/train")
-def dark_train_status(u: dict = Depends(admin)):
-    return entrainement.statut()
+def dark_train_status(espace: str = "dark", u: dict = Depends(admin)):
+    return entrainement.statut(_espace(espace))
 
 
 @app.post("/api/dark/train")
 def dark_train(body: DarkTrainIn, u: dict = Depends(admin)):
     try:
-        return entrainement.demarrer(body.base, max(5.0, min(body.minutes, 600.0)))
+        entrainement.demarrer(body.base, max(5.0, min(body.minutes, 600.0)))
+        return entrainement.statut(entrainement.espace_de(body.base))
     except ValueError as e:
         raise HTTPException(400, str(e))
 
 
 @app.post("/api/dark/train/stop")
-def dark_train_stop(u: dict = Depends(admin)):
-    return entrainement.arreter()
+def dark_train_stop(espace: str = "dark", u: dict = Depends(admin)):
+    entrainement.arreter()
+    return entrainement.statut(_espace(espace))
 
 
 @app.post("/api/dark/train/import")
-def dark_train_import(u: dict = Depends(admin)):
+def dark_train_import(espace: str = "dark", u: dict = Depends(admin)):
     try:
-        return entrainement.importer()
+        entrainement.importer()
+        return entrainement.statut(_espace(espace))
     except ValueError as e:
         raise HTTPException(400, str(e))
 
@@ -686,27 +707,33 @@ def dark_train_colab(base: str, minutes: float = 60, u: dict = Depends(admin)):
         data = entrainement.notebook_colab(base, max(5.0, min(minutes, 600.0)))
     except ValueError as e:
         raise HTTPException(400, str(e))
-    nom = f"Dark_Atlas_{entrainement.BASES[base]['court']}.ipynb"
+    nom = f"{'Atlas' if entrainement.espace_de(base) == 'atlas' else 'Dark_Atlas'}_{entrainement.BASES[base]['court']}.ipynb"
     return Response(data, media_type="application/x-ipynb+json",
                     headers={"Content-Disposition": f'attachment; filename="{nom}"'})
 
 
 @app.get("/api/dark/examples")
-def dark_examples(u: dict = Depends(admin)):
-    return {"exemples": entrainement.exemples()[::-1]}
+def dark_examples(espace: str = "dark", u: dict = Depends(admin)):
+    return {"exemples": entrainement.exemples(_espace(espace))[::-1]}
 
 
 @app.post("/api/dark/examples")
-def dark_keep(body: DarkKeepIn, u: dict = Depends(admin)):
+def dark_keep(body: DarkKeepIn, espace: str = "dark", u: dict = Depends(admin)):
+    # Les réponses de Claude ne servent pas d'exemples : les conditions d'Anthropic interdisent
+    # d'utiliser ses réponses pour entraîner d'autres modèles d'IA.
+    if body.engine == "claude" or "claude" in body.model.lower():
+        raise HTTPException(400, "Les réponses de Claude ne peuvent pas servir à entraîner un autre modèle "
+                                 "(conditions d'Anthropic). Garde plutôt des réponses des modèles gratuits, "
+                                 "corrigées si besoin, ou écris toi-même la réponse idéale.")
     try:
-        return entrainement.garder(body.question, body.answer, body.model)
+        return entrainement.garder(body.question, body.answer, body.model, _espace(espace))
     except ValueError as e:
         raise HTTPException(400, str(e))
 
 
 @app.delete("/api/dark/examples/{ex_id}")
-def dark_example_delete(ex_id: str, u: dict = Depends(admin)):
-    entrainement.supprimer(None if ex_id == "tous" else ex_id)
+def dark_example_delete(ex_id: str, espace: str = "dark", u: dict = Depends(admin)):
+    entrainement.supprimer(None if ex_id == "tous" else ex_id, _espace(espace))
     return {"ok": True}
 
 

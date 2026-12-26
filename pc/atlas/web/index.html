@@ -138,6 +138,13 @@
     font-size: 13px; display: flex; gap: 10px; align-items: start; }
   #dk-modal .dk-ex div { flex: 1; white-space: pre-wrap; word-break: break-word; }
   #dk-modal a { color: #fb7185; }
+  #dk-modal.atlas .dk-box { background: #06101c; border-color: rgba(56, 189, 248, .45); }
+  #dk-modal.atlas h3, #dk-modal.atlas a { color: #38bdf8; }
+  #dk-modal.atlas textarea, #dk-modal.atlas select, #dk-modal.atlas button, #dk-modal.atlas .dk-ex { border-color: rgba(56, 189, 248, .35); }
+  #dk-modal.atlas textarea, #dk-modal.atlas select { background: #030912; }
+  #dk-modal.atlas button.dk-main { background: #0284c7; border-color: #0284c7; }
+  #dk-modal.atlas .dk-bar { background: #0b2235; }
+  #dk-modal.atlas .dk-bar i { background: linear-gradient(90deg, #0284c7, #38bdf8); }
   #dk-modal .dk-ok { color: var(--ok); } #dk-modal .dk-err { color: var(--danger); white-space: pre-wrap; }
   #greet { margin: 14px 0 0; font-size: 27px; font-weight: 600; color: var(--text); }
   #greet .who { color: var(--cyan-soft); }
@@ -497,7 +504,7 @@
 <script>
 const $ = (id) => document.getElementById(id);
 // Icônes au trait (style Lucide, licence ISC), comme sur Claude / ChatGPT
-const ICONS = {"music": "<path d=\"M9 18V5l12-2v13\"/><circle cx=\"6\" cy=\"18\" r=\"3\"/><circle cx=\"18\" cy=\"16\" r=\"3\"/>", "live": "<path d=\"M3 7V5a2 2 0 0 1 2-2h2\"/><path d=\"M17 3h2a2 2 0 0 1 2 2v2\"/><path d=\"M21 17v2a2 2 0 0 1-2 2h-2\"/><path d=\"M7 21H5a2 2 0 0 1-2-2v-2\"/><circle cx=\"12\" cy=\"12\" r=\"1\"/><path d=\"M18.944 12.33a1 1 0 0 0 0-.66 7.5 7.5 0 0 0-13.888 0 1 1 0 0 0 0 .66 7.5 7.5 0 0 0 13.888 0\"/>", "switchcam": "<path d=\"M11 19H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h5\"/><path d=\"M13 5h7a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-5\"/><circle cx=\"12\" cy=\"12\" r=\"3\"/><path d=\"m18 22-3-3 3-3\"/><path d=\"m6 2 3 3-3 3\"/>", "folder": "<path d=\"M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z\"/>", "code": "<path d=\"m18 16 4-4-4-4\"/><path d=\"m6 8-4 4 4 4\"/><path d=\"m14.5 4-5 16\"/>", "back": "<path d=\"m12 19-7-7 7-7\"/><path d=\"M19 12H5\"/>", "chat": "<path d=\"M7.9 20A9 9 0 1 0 4 16.1L2 22Z\"/>", "menu": "<path d=\"M4 6h16\"/><path d=\"M4 12h16\"/><path d=\"M4 18h16\"/>", "edit": "<path d=\"M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7\"/><path d=\"M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.84a.5.5 0 0 1-.62-.62l.84-2.873a2 2 0 0 1 .506-.852z\"/>", "panel": "<rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\"/><path d=\"M9 3v18\"/>", "plus": "<path d=\"M5 12h14\"/><path d=\"M12 5v14\"/>", "mic": "<path d=\"M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z\"/><path d=\"M19 10v2a7 7 0 0 1-14 0v-2\"/><path d=\"M12 19v3\"/>", "send": "<path d=\"m5 12 7-7 7 7\"/><path d=\"M12 19V5\"/>", "stop": "<rect x=\"6\" y=\"6\" width=\"12\" height=\"12\" rx=\"2\"/>", "volume": "<path d=\"M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z\"/><path d=\"M16 9a5 5 0 0 1 0 6\"/><path d=\"M19.364 18.364a9 9 0 0 0 0-12.728\"/>", "mute": "<path d=\"M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z\"/><path d=\"M22 9l-6 6\"/><path d=\"M16 9l6 6\"/>", "wave": "<path d=\"M2 10v3\"/><path d=\"M6 6v11\"/><path d=\"M10 3v18\"/><path d=\"M14 8v7\"/><path d=\"M18 5v13\"/><path d=\"M22 10v3\"/>", "copy": "<rect width=\"14\" height=\"14\" x=\"8\" y=\"8\" rx=\"2\"/><path d=\"M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2\"/>", "check": "<path d=\"M20 6 9 17l-5-5\"/>", "trash": "<path d=\"M3 6h18\"/><path d=\"M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6\"/><path d=\"M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2\"/>", "file": "<path d=\"M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z\"/><path d=\"M14 2v4a2 2 0 0 0 2 2h4\"/>", "download": "<path d=\"M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4\"/><path d=\"M7 10l5 5 5-5\"/><path d=\"M12 15V3\"/>", "user": "<circle cx=\"12\" cy=\"8\" r=\"5\"/><path d=\"M20 21a8 8 0 0 0-16 0\"/>", "settings": "<path d=\"M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z\"/><circle cx=\"12\" cy=\"12\" r=\"3\"/>", "crown": "<path d=\"M11.562 3.266a.5.5 0 0 1 .876 0L15.39 8.87a1 1 0 0 0 1.516.294L21.183 5.5a.5.5 0 0 1 .798.519l-2.834 10.246a1 1 0 0 1-.956.734H5.81a1 1 0 0 1-.957-.734L2.02 6.02a.5.5 0 0 1 .798-.519l4.276 3.664a1 1 0 0 0 1.516-.294z\"/><path d=\"M5 21h14\"/>", "refresh": "<path d=\"M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8\"/><path d=\"M21 3v5h-5\"/><path d=\"M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16\"/><path d=\"M8 16H3v5\"/>", "power": "<path d=\"M12 2v10\"/><path d=\"M18.4 6.6a9 9 0 1 1-12.77.04\"/>", "phone": "<rect width=\"14\" height=\"20\" x=\"5\" y=\"2\" rx=\"2\"/><path d=\"M12 18h.01\"/>", "key": "<path d=\"m15.5 7.5 2.3 2.3a1 1 0 0 0 1.4 0l2.1-2.1a1 1 0 0 0 0-1.4L19 4\"/><path d=\"m21 2-9.6 9.6\"/><circle cx=\"7.5\" cy=\"15.5\" r=\"5.5\"/>", "ok": "<circle cx=\"12\" cy=\"12\" r=\"10\"/><path d=\"m9 12 2 2 4-4\"/>", "alert": "<path d=\"m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3\"/><path d=\"M12 9v4\"/><path d=\"M12 17h.01\"/>", "bell": "<path d=\"M10.268 21a2 2 0 0 0 3.464 0\"/><path d=\"M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326\"/>", "close": "<path d=\"M18 6 6 18\"/><path d=\"m6 6 12 12\"/>", "monitor": "<rect width=\"20\" height=\"14\" x=\"2\" y=\"3\" rx=\"2\"/><path d=\"M8 21h8\"/><path d=\"M12 17v4\"/>", "logout": "<path d=\"M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4\"/><path d=\"m16 17 5-5-5-5\"/><path d=\"M21 12H9\"/>", "unlink": "<path d=\"m18.84 12.25 1.72-1.71h-.02a5.004 5.004 0 0 0-.12-7.07 5.006 5.006 0 0 0-6.95 0l-1.72 1.71\"/><path d=\"m5.17 11.75-1.71 1.71a5.004 5.004 0 0 0 .12 7.07 5.006 5.006 0 0 0 6.95 0l1.71-1.71\"/><path d=\"M8 2v3\"/><path d=\"M2 8h3\"/><path d=\"M16 22v-3\"/><path d=\"M22 16h-3\"/>", "tool": "<path d=\"M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z\"/>", "image": "<rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\"/><circle cx=\"9\" cy=\"9\" r=\"2\"/><path d=\"m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21\"/>", "camera": "<path d=\"M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z\"/><circle cx=\"12\" cy=\"13\" r=\"3\"/>", "chevron": "<path d=\"m15 18-6-6 6-6\"/>", "chart": "<path d=\"M3 3v16a2 2 0 0 0 2 2h16\"/><path d=\"M18 17V9\"/><path d=\"M13 17V5\"/><path d=\"M8 17v-3\"/>", "bot": "<path d=\"M12 8V4H8\"/><rect width=\"16\" height=\"12\" x=\"4\" y=\"8\" rx=\"2\"/><path d=\"M2 14h2\"/><path d=\"M20 14h2\"/><path d=\"M15 13v2\"/><path d=\"M9 13v2\"/>"};
+const ICONS = {"spark": "<path d=\"M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z\"/><path d=\"M19 17v4\"/><path d=\"M17 19h4\"/>", "music": "<path d=\"M9 18V5l12-2v13\"/><circle cx=\"6\" cy=\"18\" r=\"3\"/><circle cx=\"18\" cy=\"16\" r=\"3\"/>", "live": "<path d=\"M3 7V5a2 2 0 0 1 2-2h2\"/><path d=\"M17 3h2a2 2 0 0 1 2 2v2\"/><path d=\"M21 17v2a2 2 0 0 1-2 2h-2\"/><path d=\"M7 21H5a2 2 0 0 1-2-2v-2\"/><circle cx=\"12\" cy=\"12\" r=\"1\"/><path d=\"M18.944 12.33a1 1 0 0 0 0-.66 7.5 7.5 0 0 0-13.888 0 1 1 0 0 0 0 .66 7.5 7.5 0 0 0 13.888 0\"/>", "switchcam": "<path d=\"M11 19H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h5\"/><path d=\"M13 5h7a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-5\"/><circle cx=\"12\" cy=\"12\" r=\"3\"/><path d=\"m18 22-3-3 3-3\"/><path d=\"m6 2 3 3-3 3\"/>", "folder": "<path d=\"M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z\"/>", "code": "<path d=\"m18 16 4-4-4-4\"/><path d=\"m6 8-4 4 4 4\"/><path d=\"m14.5 4-5 16\"/>", "back": "<path d=\"m12 19-7-7 7-7\"/><path d=\"M19 12H5\"/>", "chat": "<path d=\"M7.9 20A9 9 0 1 0 4 16.1L2 22Z\"/>", "menu": "<path d=\"M4 6h16\"/><path d=\"M4 12h16\"/><path d=\"M4 18h16\"/>", "edit": "<path d=\"M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7\"/><path d=\"M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.84a.5.5 0 0 1-.62-.62l.84-2.873a2 2 0 0 1 .506-.852z\"/>", "panel": "<rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\"/><path d=\"M9 3v18\"/>", "plus": "<path d=\"M5 12h14\"/><path d=\"M12 5v14\"/>", "mic": "<path d=\"M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z\"/><path d=\"M19 10v2a7 7 0 0 1-14 0v-2\"/><path d=\"M12 19v3\"/>", "send": "<path d=\"m5 12 7-7 7 7\"/><path d=\"M12 19V5\"/>", "stop": "<rect x=\"6\" y=\"6\" width=\"12\" height=\"12\" rx=\"2\"/>", "volume": "<path d=\"M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z\"/><path d=\"M16 9a5 5 0 0 1 0 6\"/><path d=\"M19.364 18.364a9 9 0 0 0 0-12.728\"/>", "mute": "<path d=\"M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z\"/><path d=\"M22 9l-6 6\"/><path d=\"M16 9l6 6\"/>", "wave": "<path d=\"M2 10v3\"/><path d=\"M6 6v11\"/><path d=\"M10 3v18\"/><path d=\"M14 8v7\"/><path d=\"M18 5v13\"/><path d=\"M22 10v3\"/>", "copy": "<rect width=\"14\" height=\"14\" x=\"8\" y=\"8\" rx=\"2\"/><path d=\"M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2\"/>", "check": "<path d=\"M20 6 9 17l-5-5\"/>", "trash": "<path d=\"M3 6h18\"/><path d=\"M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6\"/><path d=\"M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2\"/>", "file": "<path d=\"M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z\"/><path d=\"M14 2v4a2 2 0 0 0 2 2h4\"/>", "download": "<path d=\"M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4\"/><path d=\"M7 10l5 5 5-5\"/><path d=\"M12 15V3\"/>", "user": "<circle cx=\"12\" cy=\"8\" r=\"5\"/><path d=\"M20 21a8 8 0 0 0-16 0\"/>", "settings": "<path d=\"M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z\"/><circle cx=\"12\" cy=\"12\" r=\"3\"/>", "crown": "<path d=\"M11.562 3.266a.5.5 0 0 1 .876 0L15.39 8.87a1 1 0 0 0 1.516.294L21.183 5.5a.5.5 0 0 1 .798.519l-2.834 10.246a1 1 0 0 1-.956.734H5.81a1 1 0 0 1-.957-.734L2.02 6.02a.5.5 0 0 1 .798-.519l4.276 3.664a1 1 0 0 0 1.516-.294z\"/><path d=\"M5 21h14\"/>", "refresh": "<path d=\"M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8\"/><path d=\"M21 3v5h-5\"/><path d=\"M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16\"/><path d=\"M8 16H3v5\"/>", "power": "<path d=\"M12 2v10\"/><path d=\"M18.4 6.6a9 9 0 1 1-12.77.04\"/>", "phone": "<rect width=\"14\" height=\"20\" x=\"5\" y=\"2\" rx=\"2\"/><path d=\"M12 18h.01\"/>", "key": "<path d=\"m15.5 7.5 2.3 2.3a1 1 0 0 0 1.4 0l2.1-2.1a1 1 0 0 0 0-1.4L19 4\"/><path d=\"m21 2-9.6 9.6\"/><circle cx=\"7.5\" cy=\"15.5\" r=\"5.5\"/>", "ok": "<circle cx=\"12\" cy=\"12\" r=\"10\"/><path d=\"m9 12 2 2 4-4\"/>", "alert": "<path d=\"m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3\"/><path d=\"M12 9v4\"/><path d=\"M12 17h.01\"/>", "bell": "<path d=\"M10.268 21a2 2 0 0 0 3.464 0\"/><path d=\"M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326\"/>", "close": "<path d=\"M18 6 6 18\"/><path d=\"m6 6 12 12\"/>", "monitor": "<rect width=\"20\" height=\"14\" x=\"2\" y=\"3\" rx=\"2\"/><path d=\"M8 21h8\"/><path d=\"M12 17v4\"/>", "logout": "<path d=\"M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4\"/><path d=\"m16 17 5-5-5-5\"/><path d=\"M21 12H9\"/>", "unlink": "<path d=\"m18.84 12.25 1.72-1.71h-.02a5.004 5.004 0 0 0-.12-7.07 5.006 5.006 0 0 0-6.95 0l-1.72 1.71\"/><path d=\"m5.17 11.75-1.71 1.71a5.004 5.004 0 0 0 .12 7.07 5.006 5.006 0 0 0 6.95 0l1.71-1.71\"/><path d=\"M8 2v3\"/><path d=\"M2 8h3\"/><path d=\"M16 22v-3\"/><path d=\"M22 16h-3\"/>", "tool": "<path d=\"M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z\"/>", "image": "<rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\"/><circle cx=\"9\" cy=\"9\" r=\"2\"/><path d=\"m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21\"/>", "camera": "<path d=\"M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z\"/><circle cx=\"12\" cy=\"13\" r=\"3\"/>", "chevron": "<path d=\"m15 18-6-6 6-6\"/>", "chart": "<path d=\"M3 3v16a2 2 0 0 0 2 2h16\"/><path d=\"M18 17V9\"/><path d=\"M13 17V5\"/><path d=\"M8 17v-3\"/>", "bot": "<path d=\"M12 8V4H8\"/><rect width=\"16\" height=\"12\" x=\"4\" y=\"8\" rx=\"2\"/><path d=\"M2 14h2\"/><path d=\"M20 14h2\"/><path d=\"M15 13v2\"/><path d=\"M9 13v2\"/>"};
 const ic = (name) => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name] || ""}</svg>`;
 document.querySelectorAll("i[data-icon]").forEach(e => e.outerHTML = ic(e.dataset.icon));
 const log = $("log"), core = $("core"), stateEl = $("state");
@@ -508,6 +515,7 @@ const hashParams = new URLSearchParams(location.hash.slice(1));
 const hashCode = hashParams.get("code");
 const hashSession = hashParams.get("session");   // ouvert depuis l'appli Android (session déjà liée)
 const hashDark = hashParams.get("dark") === "1";
+const hashTrain = hashParams.get("train") === "1";   // ouvert depuis le téléphone : panneau d'entraînement
 if (hashSession) localStorage.setItem("atlas_session", hashSession);
 if (location.hash) history.replaceState(null, "", "/");
 localStorage.removeItem("atlas_code");  // ancienne version
@@ -601,6 +609,7 @@ function renderMenu() {
       m.appendChild(menuItem("@key@Connecter Google : à faire depuis le PC", () => {}, true));
     }
     m.appendChild(menuItem("@chart@Dépenses API Claude (ce mois)", showDepenses));
+    m.appendChild(menuItem("@spark@Entraîner Atlas (modèle gratuit)", openAtlasTrain));
     m.appendChild(menuItem("@phone@Lier un appareil (téléphone, tablette…)", showPin));
     m.appendChild(menuItem("@unlink@Déconnecter mes autres appareils", async () => {
       if (!confirm("Tous les autres appareils (et les invités) devront se reconnecter. Continuer ?")) return;
@@ -814,6 +823,12 @@ function addMessage(who, text, extra = {}) {
       const tag = document.createElement("span"); tag.className = "engine-tag";
       tag.textContent = `Gratuit · ${who}`;
       bar.prepend(tag);
+      if (!extra.error && extra.question && ME?.role === "admin") {
+        const kb = document.createElement("button"); kb.innerHTML = "👍 Garder";
+        kb.title = "Garder cet échange pour entraîner le modèle gratuit d'Atlas (tu peux corriger la réponse)";
+        kb.onclick = () => keepExample(extra.question, text, extra.model || who, kb, "atlas");
+        bar.append(kb);
+      }
       if (!extra.error && STATUS.claude_ready !== false) {
         const rb = document.createElement("button"); rb.className = "retry";
         rb.innerHTML = ic("refresh") + "Demander à Claude"; rb.title = "Refaire cette réponse avec Claude (payant, plus intelligent)";
@@ -952,8 +967,10 @@ async function openLive() {
 $("live-btn").onclick = openLive;
 const LIVE_WORDS = /\b(mode live|passe en live|passer en live|atlas live|lance le live|regarde (mon|l')écran|partage d'écran)/i;
 
+let LAST_Q = "";
 async function send(text, viaVoice = false) {
   text = text.trim();
+  LAST_Q = text;
   if ((!text && !pending.length) || busy) return;
   if (!pending.length && LIVE_WORDS.test(text)) { input.value = ""; return openLive(); }
   if (PANE?.type === "project" && !DARK) {        // nouvelle conversation dans le projet affiché
@@ -1101,7 +1118,7 @@ async function handleReply(call, viaVoice) {
   busy = true; setState("thinking", "Réflexion…");
   try {
     const r = await call();
-    addMessage("atlas", r.text, { ...r, typing: true });
+    addMessage("atlas", r.text, { question: LAST_Q, ...r, typing: true });
     shownUpdated = Date.now() / 1000 + 2;
     refreshStatus(); loadConversations();
     if (viaVoice || (voiceOn && r.text.length < 400)) speak(r.text);
@@ -1789,15 +1806,20 @@ async function refreshDark() {
 }
 // ---------- Dark Atlas : exemples gardés et entraînement ----------
 let trainTimer = null;
+let TRAIN_ESPACE = "dark";     // « dark » : modèles de Dark Atlas ; « atlas » : modèle gratuit d'Atlas
+const tq = (path) => TRAIN_ESPACE === "atlas" ? path + (path.includes("?") ? "&" : "?") + "espace=atlas" : path;
 function dkClose() { $("dk-modal").style.display = "none"; clearTimeout(trainTimer); }
 function dkOpen(html) {
+  $("dk-modal").classList.toggle("atlas", TRAIN_ESPACE === "atlas");
   const box = $("dk-modal").querySelector(".dk-box");
   box.innerHTML = html; $("dk-modal").style.display = "flex";
   return box;
 }
-function keepExample(question, answer, model, btn) {
+function keepExample(question, answer, model, btn, espace = "dark") {
+  TRAIN_ESPACE = espace;
   const box = dkOpen(`<h3>👍 Garder pour l'entraînement</h3>
-    <p class="dk-note">C'est la seule chose que Dark Atlas enregistre (sur ce PC), et seulement quand tu cliques.
+    <p class="dk-note">${espace === "atlas" ? "L'exemple est enregistré sur ce PC, pour entraîner le modèle gratuit d'Atlas."
+      : "C'est la seule chose que Dark Atlas enregistre (sur ce PC), et seulement quand tu cliques."}
     Corrige la réponse si tu veux : le modèle apprendra la version corrigée.</p>
     <label>Ta question</label><textarea id="dk-q"></textarea>
     <label>La réponse idéale</label><textarea id="dk-a" style="min-height:180px"></textarea>
@@ -1806,13 +1828,13 @@ function keepExample(question, answer, model, btn) {
   box.querySelector("#dk-cancel").onclick = dkClose;
   box.querySelector("#dk-save").onclick = async () => {
     try {
-      await api("/api/dark/examples", { question: box.querySelector("#dk-q").value, answer: box.querySelector("#dk-a").value, model: model || "" });
+      await api(tq("/api/dark/examples"), { question: box.querySelector("#dk-q").value, answer: box.querySelector("#dk-a").value, model: model || "" });
       dkClose(); if (btn) { btn.innerHTML = "✓ Gardé"; btn.disabled = true; }
     } catch (e) { alert(e.message); }
   };
 }
 async function showExamples() {
-  const { exemples } = await api("/api/dark/examples");
+  const { exemples } = await api(tq("/api/dark/examples"));
   const box = dkOpen(`<h3>Exemples gardés (${exemples.length})</h3>
     <p class="dk-note">Chaque entraînement utilise tous ces exemples.</p><div id="dk-list"></div>
     <div class="dk-actions"><button id="dk-del-all" ${exemples.length ? "" : "disabled"}>Tout supprimer</button><button class="dk-main" id="dk-back">Retour</button></div>`);
@@ -1823,13 +1845,13 @@ async function showExamples() {
     const q = ex.messages[0].content, r = ex.messages[1].content;
     row.innerHTML = `<div><b>${esc(q.length > 160 ? q.slice(0, 157) + "…" : q)}</b>\n${esc(r.length > 260 ? r.slice(0, 257) + "…" : r)}</div>`;
     const del = document.createElement("button"); del.innerHTML = ic("trash"); del.title = "Supprimer cet exemple";
-    del.onclick = async () => { await api("/api/dark/examples/" + ex.id, undefined, "DELETE"); showExamples(); };
+    del.onclick = async () => { await api(tq("/api/dark/examples/" + ex.id), undefined, "DELETE"); showExamples(); };
     row.appendChild(del); list.appendChild(row);
   }
   box.querySelector("#dk-back").onclick = openTrain;
   box.querySelector("#dk-del-all").onclick = async () => {
     if (!confirm("Supprimer tous les exemples gardés ?")) return;
-    await api("/api/dark/examples/tous", undefined, "DELETE"); showExamples();
+    await api(tq("/api/dark/examples/tous"), undefined, "DELETE"); showExamples();
   };
 }
 const PHASES = { installation: "Installation des outils (une seule fois)", chargement: "Chargement du modèle de base",
@@ -1838,7 +1860,8 @@ function duree(min) { return min < 60 ? `${min} min` : `${min / 60} h`; }
 async function openTrain() {
   clearTimeout(trainTimer);
   let st;
-  try { st = await api("/api/dark/train"); } catch (e) { return alert(e.message); }
+  try { st = await api(tq("/api/dark/train")); } catch (e) { return alert(e.message); }
+  const A = TRAIN_ESPACE === "atlas";
   if ($("dk-modal").style.display === "none" && openTrain.opened) return;
   openTrain.opened = true;
   const box = $("dk-modal").querySelector(".dk-box");
@@ -1849,13 +1872,15 @@ async function openTrain() {
       <p><b>${esc(PHASES[st.phase] || st.phase)}</b> · ${esc(st.message || "")}</p>
       <div class="dk-bar"><i style="width:${st.pourcent || 0}%"></i></div>
       <p class="dk-note">${st.total ? `Étape ${st.etape} / ${st.total} · ` : ""}${st.perte != null ? `Perte : ${st.perte} (plus c'est bas, mieux il imite tes exemples) · ` : ""}${reste != null && st.phase === "entrainement" ? `Encore ${reste} min au plus` : ""}</p>
-      <p class="dk-note">Dark Atlas est en pause pendant l'entraînement. « Arrêter » garde ce qui a déjà été appris
+      <p class="dk-note">${st.espace_en_cours === "atlas" ? "Entraînement du modèle gratuit d'Atlas." : "Entraînement d'un modèle de Dark Atlas."}
+      Pendant ce temps, Dark Atlas est en pause et Atlas répond avec Claude Haiku au lieu des modèles gratuits du PC.
+      « Arrêter » garde ce qui a déjà été appris
       (la fusion et l'ajout dans Ollama prennent encore quelques minutes).</p>
       <div class="dk-actions"><button id="dk-close">Fermer</button><button class="dk-main" id="dk-stop">Arrêter</button></div>`);
     box.querySelector("#dk-close").onclick = dkClose;
-    box.querySelector("#dk-stop").onclick = async () => { await api("/api/dark/train/stop", {}); openTrain(); };
+    box.querySelector("#dk-stop").onclick = async () => { await api(tq("/api/dark/train/stop"), {}); openTrain(); };
     trainTimer = setTimeout(openTrain, 2500);
-    refreshDark();
+    if (DARK) refreshDark();
     return;
   }
   const n = st.nb_exemples, assez = n >= st.min_exemples;
@@ -1864,7 +1889,13 @@ async function openTrain() {
   const gpuTxt = st.gpu ? `${esc(st.gpu.nom)} (${st.gpu.vram_go} Go)` : "aucune carte NVIDIA";
   const dernier = st.phase === "fini" ? `<p class="dk-ok">${esc(st.message)}</p>` : st.phase === "erreur" ? `<p class="dk-err">${esc(st.message)}</p>` : "";
   const perso = Object.entries(st.perso || {}).map(([k, v]) => `${esc(v.nom)} (${v.exemples} exemples, ${new Date(v.date * 1000).toLocaleDateString("fr-FR")})`).join("<br>");
-  let html = `<h3>Entraîner Dark Atlas</h3>${dernier}
+  const actif = A && st.modele_actif && st.perso[st.modele_actif];
+  let html = `<h3>${A ? "Entraîner Atlas" : "Entraîner Dark Atlas"}</h3>${dernier}
+    ${A ? `<p class="dk-note">Entraîne le modèle <b>gratuit</b> d'Atlas (Qwen 2.5, sur ce PC) avec tes exemples : clique sur « 👍 Garder »
+      sous une réponse d'un modèle gratuit, corrige-la si besoin, ou écris toi-même la réponse idéale.
+      Les réponses de Claude ne peuvent pas servir (conditions d'Anthropic).</p>
+      <p class="dk-note">Modèle gratuit utilisé par Atlas : <b>${esc(actif ? st.perso[st.modele_actif].nom : st.modele_actif || "qwen2.5")}</b>
+      ${actif ? ` · <a href="#" id="dk-revert">revenir au modèle d'origine</a>` : Object.keys(st.perso).length ? ` · <a href="#" id="dk-use">utiliser mon modèle entraîné</a>` : ""}</p>` : ""}
     <p>Exemples gardés : <b>${n}</b> ${assez ? "" : `(il en faut au moins ${st.min_exemples})`} · <a href="#" id="dk-see">voir / supprimer</a></p>
     <p class="dk-note">Le modèle apprend à répondre comme dans tes exemples (style, français, ce qu'il sait de toi).
     Il ne devient pas plus intelligent, et entraîner plus longtemps sur les mêmes exemples ne sert à rien.</p>
@@ -1874,7 +1905,7 @@ async function openTrain() {
     <p class="dk-note">Carte graphique : <b>${gpuTxt}</b></p>`;
   if (st.local_possible) {
     html += `<p class="dk-note">L'entraînement se fait sur ce PC. La première fois, Atlas télécharge les outils (~5 Go) et le
-      modèle complet (~16 Go) : prévois environ 40 Go libres. Dark Atlas est en pause pendant l'entraînement.</p>
+      modèle complet (~16 Go) : prévois environ 40 Go libres. ${A ? "Pendant l'entraînement, Atlas répond avec Claude Haiku." : "Dark Atlas est en pause pendant l'entraînement."}</p>
       <div class="dk-actions"><button id="dk-close">Fermer</button><button class="dk-main" id="dk-go" ${assez ? "" : "disabled"}>Lancer l'entraînement</button></div>`;
   } else {
     html += `<p class="dk-note">${st.gpu ? `Il faut au moins ${st.vram_min} Go sur la carte graphique.` : "Sans carte NVIDIA, ce PC ne peut pas entraîner un modèle."}
@@ -1896,10 +1927,14 @@ async function openTrain() {
   if (keepMin) box.querySelector("#dk-min").value = keepMin;
   const val = () => ({ base: box.querySelector("#dk-base").value, minutes: Number(box.querySelector("#dk-min").value) });
   box.querySelector("#dk-see").onclick = (e) => { e.preventDefault(); showExamples(); };
+  const rv = box.querySelector("#dk-revert"), us = box.querySelector("#dk-use");
+  if (rv) rv.onclick = async (e) => { e.preventDefault(); await api("/api/train/use", { model: "" }); refreshStatus(); openTrain(); };
+  if (us) us.onclick = async (e) => { e.preventDefault(); await api("/api/train/use", { model: Object.keys(st.perso)[0] }); refreshStatus(); openTrain(); };
   box.querySelector("#dk-close").onclick = dkClose;
   const go = box.querySelector("#dk-go");
   if (go) go.onclick = async () => {
-    if (!confirm("Lancer l'entraînement ? Dark Atlas sera en pause jusqu'à la fin (ou jusqu'à ce que tu l'arrêtes).")) return;
+    if (!confirm(A ? "Lancer l'entraînement ? Pendant ce temps, Atlas répondra avec Claude Haiku au lieu des modèles gratuits."
+                   : "Lancer l'entraînement ? Dark Atlas sera en pause jusqu'à la fin (ou jusqu'à ce que tu l'arrêtes).")) return;
     try { await api("/api/dark/train", val()); } catch (e) { return alert(e.message); }
     openTrain();
   };
@@ -1910,7 +1945,7 @@ async function openTrain() {
       const res = await fetch(`/api/dark/train/colab?base=${encodeURIComponent(v.base)}&minutes=${v.minutes}`, { headers: { "X-Atlas-Session": SESSION } });
       if (!res.ok) { let m = await res.text(); try { m = JSON.parse(m).detail || m; } catch {} throw new Error(m); }
       const a = document.createElement("a"); a.href = URL.createObjectURL(await res.blob());
-      a.download = (res.headers.get("Content-Disposition") || "").match(/filename="([^"]+)"/)?.[1] || "Dark_Atlas.ipynb";
+      a.download = (res.headers.get("Content-Disposition") || "").match(/filename="([^"]+)"/)?.[1] || "Atlas.ipynb";
       a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
     } catch (e) { alert(e.message); }
   };
@@ -1919,11 +1954,12 @@ async function openTrain() {
   const imp = box.querySelector("#dk-import");
   if (imp) imp.onclick = async () => {
     imp.disabled = true; imp.textContent = "Import en cours…";
-    try { await api("/api/dark/train/import", {}); } catch (e) { alert(e.message); }
-    openTrain(); refreshDark();
+    try { await api(tq("/api/dark/train/import"), {}); } catch (e) { alert(e.message); }
+    openTrain(); if (DARK) refreshDark(); refreshStatus();
   };
 }
-$("dark-train").onclick = () => { openTrain.opened = false; openTrain(); };
+$("dark-train").onclick = () => { TRAIN_ESPACE = "dark"; openTrain.opened = false; openTrain(); };
+function openAtlasTrain() { $("me-menu").classList.remove("open"); TRAIN_ESPACE = "atlas"; openTrain.opened = false; openTrain(); }
 
 $("dark-model").onchange = () => { localStorage.setItem("atlas_dark_model", $("dark-model").value); refreshDark(); };
 $("dark-quit").onclick = () => exitDark();
@@ -1974,6 +2010,7 @@ async function start() {
     if (ME.role === "admin") setInterval(pollEvents, 4000);
     setInterval(pollSync, 15000);
     if (hashDark && ME.role === "admin") enterDark();
+    if (hashTrain && ME.role === "admin") openAtlasTrain();
   } catch (e) { if (e.message !== "401") showLogin("Impossible de joindre Atlas : " + e.message); }
 }
 

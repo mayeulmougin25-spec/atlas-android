@@ -47,6 +47,9 @@ class DarkAtlasActivity : Activity() {
     private var checks = 0
 
     @SuppressLint("SetJavaScriptEnabled")
+    /** Ouvert depuis « Entraîner Atlas » : panneau d'entraînement du PC (pas Dark Atlas). */
+    private val train by lazy { intent.getBooleanExtra(EXTRA_TRAIN, false) }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.statusBarColor = Color.parseColor("#0a0306")
@@ -121,7 +124,7 @@ class DarkAtlasActivity : Activity() {
                     message("Ce téléphone n'est pas lié au PC en administrateur. Dark Atlas est réservé au compte administrateur.")
                 } else {
                     session = token
-                    web.loadUrl(prefs.pcUrl + "/#session=" + Uri.encode(token) + "&dark=1")
+                    web.loadUrl(prefs.pcUrl + "/#session=" + Uri.encode(token) + if (train) "&train=1" else "&dark=1")
                     ui.postDelayed({ watch() }, 1000)
                 }
             }
@@ -133,6 +136,7 @@ class DarkAtlasActivity : Activity() {
         if (ready || isFinishing || isDestroyed) return
         web.evaluateJavascript(
             "(function(){try{if(typeof DARK==='undefined')return 'nojs';if(DARK)return 'dark';" +
+            "var m=document.getElementById('dk-modal');if(m&&m.style.display==='flex')return 'dark';" +
             "var l=document.getElementById('login');if(l&&getComputedStyle(l).display!=='none')return 'login';" +
             "return 'wait'}catch(e){return 'err '+e}})()"
         ) { raw ->
@@ -187,7 +191,7 @@ class DarkAtlasActivity : Activity() {
         ui.removeCallbacksAndMessages(null)
         // Navigation privée : le PC oublie la conversation, le téléphone efface tout.
         val url = Prefs(this).pcUrl
-        session?.let { token ->
+        session?.takeIf { !train }?.let { token ->
             Thread {
                 runCatching {
                     val c = URL("$url/api/dark/forget").openConnection() as HttpURLConnection
@@ -209,5 +213,8 @@ class DarkAtlasActivity : Activity() {
         super.onDestroy()
     }
 
-    companion object { private const val PICK = 41 }
+    companion object {
+        private const val PICK = 41
+        const val EXTRA_TRAIN = "train"
+    }
 }

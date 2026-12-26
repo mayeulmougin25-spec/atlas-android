@@ -30,7 +30,7 @@ def modeles() -> list[dict]:
     """Les modèles de base + ceux que tu as entraînés (« … · perso »)."""
     from . import entrainement
     out = list(MODELES)
-    for mid, info in entrainement.perso().items():
+    for mid, info in entrainement.perso_de("dark").items():
         out.append({"id": mid, "nom": info.get("nom", mid), "perso": True,
                     "desc": f"Entraîné sur {info.get('exemples', '?')} de tes exemples"})
     return out
