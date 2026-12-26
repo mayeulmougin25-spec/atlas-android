@@ -46,10 +46,10 @@ class DarkAtlasActivity : Activity() {
     private var ready = false
     private var checks = 0
 
-    @SuppressLint("SetJavaScriptEnabled")
     /** Ouvert depuis « Entraîner Atlas » : panneau d'entraînement du PC (pas Dark Atlas). */
     private val train by lazy { intent.getBooleanExtra(EXTRA_TRAIN, false) }
 
+    @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.statusBarColor = Color.parseColor("#0a0306")
